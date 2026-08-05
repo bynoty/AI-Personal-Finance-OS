@@ -1,0 +1,93 @@
+# 03_Implementation_Plan.md - Implementation & Deployment Roadmap
+
+## 1. ลำดับขั้นตอนการพัฒนา (Implementation Roadmap)
+
+### Phase 1: การวางโครงสร้างพื้นฐานและสถาปัตยกรรม (Core Foundation & Setup)
+- [x] จัดทำสถาปัตยกรรม Full-Stack Node.js Express + React 19 + TypeScript + Vite
+- [x] กำหนดค่า Tailwind CSS 4 สำหรับจัดสไตล์อินเทอร์เฟซแบบ Responsive
+- [x] ออกแบบ Data Types & Models (`src/types.ts`) สำหรับ Transactions, Categories, Wallets, Payment Methods
+- [x] สร้างชุดข้อมูลจำลองเริ่มต้น (`src/data/initialData.ts`) สำหรับการทดสอบ UI
+
+### Phase 2: การเชื่อมต่อระบบปัญญาประดิษฐ์ (AI Capabilities Integration)
+- [x] ติดตั้งและกำหนดค่า Google GenAI SDK (`@google/genai` v2.4.0)
+- [x] พัฒนา Backend API Endpoint `/api/ocr` ใน `server.ts` ด้วยโมเดล `gemini-3.1-flash-lite`
+- [x] พัฒนา Backend API Endpoint `/api/quick-parse` ใน `server.ts` สำหรับแปลงข้อความสั้นเป็นรายการบัญชี
+- [x] เพิ่มการจัดการข้อผิดพลาด (Error Handling) และซ่อน API Key ไว้ฝั่ง Server-side
+
+### Phase 3: การพัฒนาส่วนติดต่อผู้ใช้ (Frontend Component Modules)
+- [x] **DashboardView**: สรุปสถิติการเงิน, การ์ดแสดงยอดคงเหลือแต่ละกระเป๋า และกราฟ Recharts
+- [x] **ReceiptOcrView**: ระบบอัปโหลดรูปภาพสลิปใบเสร็จ สแกนด้วย AI และกล่องตรวจสอบข้อมูลย่อย (Line Items)
+- [x] **QuickEntryView**: ระบบป้อนข้อความอิสระ แปลงเป็นรายการการเงินหลายรายการพร้อมกัน
+- [x] **ManualEntryView**: ฟอร์มกรอกรายการด้วยตนเองแบบครบถ้วน
+- [x] **MasterDataView**: หน้าจัดการข้อมูลหลัก (Categories & Wallets) พร้อมสลับไอคอนและสีประจำหมวดหมู่
+- [x] **SettingsView**: ระบบจัดการข้อมูล Export / Import และตั้งค่า
+
+### Phase 4: การปรับปรุงประสิทธิภาพการค้นหาแบบ Real-Time (Optimization Phase)
+- [x] ปรับปรุง `TransactionsView` ให้รองรับ Real-Time Multi-Field Filter ด้วย `useMemo`
+- [x] เพิ่มขอบเขตการค้นหาให้ครอบคลุม: ชื่อร้านค้า, สาขา, รายละเอียด, หมายเหตุ, หมวดหมู่, บัญชี, ช่องทางชำระเงิน, ยอดเงิน, วันที่ และ **รายการสินค้าในใบเสร็จ (Receipt Line Items)**
+- [x] เพิ่มระบบตอบสนองต่อ `initialQuery` จากภายนอกด้วย `useEffect`
+
+### Phase 5: ชุดเครื่องมือเชื่อมต่อ Google Apps Script & LINE Official Account
+- [x] สร้างตัวสร้างโค้ด GAS อัตโนมัติ (`src/data/gasTemplates.ts`) รองรับ Gemini REST API (`gemini-3.1-flash-lite`)
+- [x] ออกแบบระบบ Webhook รับข้อความและสลิปใบเสร็จจาก LINE Bot บันทึกลง Google Sheets
+- [x] สร้างรูปแบบการตอบกลับผ่าน LINE Flex Message
+- [x] พัฒนาหน้า `GasDeploymentView` พร้อมปุ่ม คัดลอกโค้ด (Copy Code) และคำแนะนำขั้นตอนการติดตั้งบน Google Sheets แบบ step-by-step
+
+### Phase 6: การตรวจสอบคุณภาพและเตรียมความพร้อมในการปรับใช้ (Build & Deployment Readiness)
+- [x] ตั้งค่าสคริปต์ `package.json` ให้รองรับการบันเดิลด้วย `esbuild` ออกมาเป็น `dist/server.cjs`
+- [x] ทดสอบกระบวนการทำความสะอาด ลินต์ และการคอมไพล์ (`npm run lint` & `compile_applet`)
+- [x] ตรวจสอบความพร้อมสำหรับการ Deploy บน Cloud Run Container และ Vercel Platform
+
+---
+
+## 2. ขั้นตอนการนำไปติดตั้งใช้งาน (Deployment Instructions)
+
+### 2.1 การรันบนสภาพแวดล้อม Development (Local / Cloud Container)
+1. **กำหนดค่า Environment Variable**:
+   สร้างไฟล์ `.env` ที่ root directory:
+   ```env
+   GEMINI_API_KEY=your_actual_gemini_api_key
+   PORT=3000
+   ```
+2. **ติดตั้ง Dependencies**:
+   ```bash
+   npm install
+   ```
+3. **เริ่ม Dev Server**:
+   ```bash
+   npm run dev
+   ```
+   เปิดเบราว์เซอร์เข้าใช้งานได้ที่ `http://localhost:3000`
+
+### 2.2 การสร้าง Production Build และรันบน Container (Cloud Run / Docker)
+1. **สั่ง Build โครงสร้างทั้งหมด**:
+   ```bash
+   npm run build
+   ```
+   *สคริปต์จะสร้างไฟล์ Web Client ใน `dist/` และบันเดิล CJS Server ใน `dist/server.cjs`*
+
+2. **ทดสอบรัน Production Server**:
+   ```bash
+   npm run start
+   ```
+
+### 2.3 การปรับใช้บน Vercel (Vercel Deployment Guide)
+หากต้องการนำแอปพลิเคชันไปตั้งค่าบน Vercel:
+1. Push โค้ดขึ้น GitHub / GitLab Repository
+2. นำเข้า Repository ในหน้าแดชบอร์ด Vercel
+3. เลือก Framework Preset: **Vite**
+4. กำหนดค่า Build Command: `npm run build`
+5. เพิ่ม Environment Variable ใน Vercel Dashboard:
+   - `GEMINI_API_KEY`: API Key สำหรับ Gemini AI
+6. กด **Deploy** เพื่อเปิดใช้งานแอปพลิเคชัน
+
+---
+
+## 3. ขั้นตอนการตั้งค่า LINE Bot + Google Apps Script (LINE Integration Step-by-Step)
+1. ไปที่ **Google Sheets** -> เมนู **Extensions** -> **Apps Script**
+2. คัดลอกโค้ดสคริปต์จากหน้า **GAS Suite** ในแอปพลิเคชันไปวางในช่องบรรณาธิการ Apps Script
+3. ระบุค่า `GEMINI_API_KEY` และ `LINE_CHANNEL_ACCESS_TOKEN` ในส่วนหัวของสคริปต์
+4. กด **Deploy** -> **New deployment** -> เลือกประเภท **Web app**
+   - Execute as: **Me**
+   - Who has access: **Anyone**
+5. คัดลอก URL Web App ที่ได้ ไปแปะในหน้า **LINE Developers Console** -> **Webhook URL** แล้วกดเปิดการใช้งาน Webhook
