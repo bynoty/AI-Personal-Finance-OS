@@ -38,9 +38,38 @@
 - [x] ทดสอบกระบวนการทำความสะอาด ลินต์ และการคอมไพล์ (`npm run lint` & `compile_applet`)
 - [x] ตรวจสอบความพร้อมสำหรับการ Deploy บน Cloud Run Container และ Vercel Platform
 
+### Phase 7: การปรับใช้จริงบน Google Apps Script แบบ Serverless & Hybrid Engine (GAS Cloud Deployment & Web App v2.0)
+- [x] **สร้างโปรเจกต์และเชื่อมต่ออัตโนมัติด้วย `clasp`**:
+  - สร้าง Google Sheet และ Apps Script ผูกกันอัตโนมัติ (`clasp create --type sheets`)
+  - แยกและอัปโหลดโค้ด 11 ไฟล์ลงโฟลเดอร์ `gas/` และ Deploy เป็น Web App
+- [x] **แก้ไขปัญหา Timezone และ Date Formatting**:
+  - แก้บั๊กวันที่ AI สุ่มปี 2023 โดยแนบ `Current Date` เข้าไปใน Prompt ของ Gemini
+  - แก้บั๊กเวลาบนเว็บเพี้ยน 6 ชม. 42 น. จาก Google Sheet 1899 Epoch โดยเปลี่ยนมาใช้ `getDisplayValues()`
+- [x] **พัฒนาระบบ Hybrid Parser (Zero-AI Fast Rules + AI Fallback)**:
+  - รองรับข้อความสั้นคั่นด้วยจุลภาค เช่น `กาแฟ 65, Taxi 150` หรือขึ้นบรรทัดใหม่
+  - ให้ GAS ประมวลผลด้วย Regex และจัดหมวดหมู่อัตโนมัติ (100% ฟรี, ไม่เสียเครดิต AI, ตอบกลับทันที)
+  - สลับไปเรียก Gemini 3.1 Flash-Lite อัตโนมัติเมื่อส่งรูปสลิปหรือข้อความธรรมชาติยาวๆ
+- [x] **พัฒนาหน้า Live Web App v2.0 ครบวงจร (`gas/dashboard.html`)**:
+  - ฟอร์มบันทึกด่วน: ปุ่ม `+ เพิ่มรายจ่าย` และ `+ เพิ่มรายรับ` พร้อม Modal Form
+  - ระบบจัดการรายการ: ปุ่ม `✏️ แก้ไข` และ `🗑️ ลบ` ซิงก์ตรงกับ Google Sheets
+  - ระบบสแกนสลิปบนเว็บ: อัปโหลดรูปภาพผ่านหน้าเว็บและสแกนด้วย Gemini OCR
+  - ระบบเปิดดูสินค้าในใบเสร็จ: ปุ่ม `📦 สินค้า` ดึงข้อมูลจากแท็บ `ReceiptItems`
+  - กราฟสรุปค่าใช้จ่าย: กราฟโดนัท (Donut Chart) ด้วย Chart.js พร้อมแถบ % สัดส่วน
+  - แถบงบประมาณ (Monthly Budget): ตั้งเป้าหมายงบและแสดง % การใช้เงิน
+  - กรองตามช่วงเวลา: ปุ่มลัด วันนี้, สัปดาห์นี้, เดือนนี้ และระบุช่วงวันที่เอง
+  - ส่งออกข้อมูล: ปุ่มดาวน์โหลดไฟล์ `transactions.csv` (UTF-8 BOM รองรับภาษาไทยใน Excel)
+
 ---
 
-## 2. ขั้นตอนการนำไปติดตั้งใช้งาน (Deployment Instructions)
+## 2. ข้อมูลโปรเจกต์ที่ Deploy ใช้งานจริง (Active Live Deployments)
+- **Google Sheet URL:** https://drive.google.com/open?id=1UeERInrj-1DBmeZmm6V2sRuEEo6kFe-xQR1L9dzNxiY
+- **Google Apps Script Editor:** https://script.google.com/d/1XyAAGJDyWCm3YVTFw0sq9UsYZwWTTVi6LgYVKR92Vy7Ze-FPbjEuBESz/edit
+- **Live Web App URL (Active @8):** https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec
+- **โฟลเดอร์ซอร์สโค้ด GAS บนเครื่อง:** `gas/` (สามารถสั่ง `clasp push -f` และ `clasp deploy` ได้โดยตรง)
+
+---
+
+## 3. ขั้นตอนการนำไปติดตั้งใช้งาน (Deployment Instructions)
 
 ### 2.1 การรันบนสภาพแวดล้อม Development (Local / Cloud Container)
 1. **กำหนดค่า Environment Variable**:
@@ -83,7 +112,7 @@
 
 ---
 
-## 3. ขั้นตอนการตั้งค่า LINE Bot + Google Apps Script (LINE Integration Step-by-Step)
+## 4. ขั้นตอนการตั้งค่า LINE Bot + Google Apps Script (LINE Integration Step-by-Step)
 1. ไปที่ **Google Sheets** -> เมนู **Extensions** -> **Apps Script**
 2. คัดลอกโค้ดสคริปต์จากหน้า **GAS Suite** ในแอปพลิเคชันไปวางในช่องบรรณาธิการ Apps Script
 3. ระบุค่า `GEMINI_API_KEY` และ `LINE_CHANNEL_ACCESS_TOKEN` ในส่วนหัวของสคริปต์

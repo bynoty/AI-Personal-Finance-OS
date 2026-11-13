@@ -4,6 +4,33 @@
 
 ---
 
+## [2.0.0] - 2026-11-13
+### 🚀 Added
+- **Serverless Google Apps Script Cloud Deployment**:
+  - สร้างและเชื่อมต่อโปรเจกต์ Google Sheets และ Google Apps Script ใหม่อัตโนมัติด้วย `clasp`
+  - นำชุดโค้ด 11 ไฟล์ลงโฟลเดอร์ `gas/` พร้อมระบบจัดการ Build และ Sync กับ `src/data/gasTemplates.ts`
+  - บันทึกการ Deploy Web App เป็นเวอร์ชันเสถียรล่าสุด (@8)
+- **Zero-AI Hybrid Text Parser Engine**:
+  - พัฒนาระบบ Hybrid Parser ตรวจจับข้อความสั้น (คั่นด้วยจุลภาค เช่น `กาแฟ 65, Taxi 150` หรือขึ้นบรรทัดใหม่)
+  - ประมวลผลด้วย Regex และจับคู่หมวดหมู่ภาษาไทย-อังกฤษบน GAS โดยตรง (0 AI Quota, ตอบกลับทันที, ประหยัดเครดิต 100%)
+  - สลับไปเรียก Gemini 3.1 Flash-Lite AI เฉพาะกรณีส่งรูปสลิปใบเสร็จ หรือข้อความภาษาพูดธรรมชาติยาวๆ
+- **Full-Featured Live Web App Dashboard v2.0 (`gas/dashboard.html`)**:
+  - **Quick Entry Modals**: ปุ่ม `+ เพิ่มรายจ่าย` (Expense) และ `+ เพิ่มรายรับ` (Income) บันทึกลงชีตทันที
+  - **Transaction Management**: ปุ่ม `✏️ แก้ไข` และ `🗑️ ลบ` รายการ พร้อม Modal ยืนยัน ซิงก์ตรงกับ Google Sheets
+  - **Web Slip OCR Uploader**: ระบบเลือกรูปภาพสลิปบนเว็บเพื่อสแกนด้วย Gemini OCR และพรีวิวข้อมูลก่อนบันทึก
+  - **Receipt Line Items Viewer**: ปุ่ม `📦 สินค้า` เปิดดูรายการสินค้าแต่ละชิ้นจากแท็บ `ReceiptItems`
+  - **Expense Analytics Chart**: กราฟโดนัท (Donut Chart) ด้วย Chart.js แสดงสัดส่วนรายจ่ายตามหมวดหมู่
+  - **Monthly Budget & Wallets**: แถบวัดเป้าหมายงบประมาณประจำเดือน และสรุปยอดเงินแยกตามกระเป๋า
+  - **Time Presets & Custom Range**: ตัวกรอง วันนี้, สัปดาห์นี้, เดือนนี้ และช่วงวันที่ระบุเอง
+  - **CSV Export**: ปุ่มส่งออกข้อมูลตารางเป็นไฟล์ CSV (UTF-8 with BOM รองรับภาษาไทยใน Microsoft Excel)
+
+### 🐛 Fixed
+- **AI Date Hallucination**: ส่งวันที่ปัจจุบัน (`Current Date`) เข้าไปใน Prompt ของ Gemini แก้ปัญหา AI สุ่มปี 2023
+- **Google Sheet 1899 Epoch Timezone Skew**: เปลี่ยนคำสั่งดึงข้อมูลจาก `getValues()` เป็น `getDisplayValues()` แก้ปัญหาเวลาบนหน้าเว็บเพี้ยน 6 ชั่วโมง 42 นาที
+- **Duplicate ReplyToken Bug**: ปรับปรุง `line.gs` ให้เรียก `replyLineMessage` ครั้งเดียว ป้องกัน Error `Invalid reply token`
+
+---
+
 ## [1.2.0] - 2026-08-05
 ### 🚀 Added
 - **Real-Time Multi-Field Filter in TransactionsView**:
