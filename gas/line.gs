@@ -41,7 +41,7 @@ function handleLineEvent(event) {
 
         replyLineMessage(replyToken, replyMsg);
       } else {
-        replyLineMessage(replyToken, '❌ Could not parse receipt details. Please enter manually.');
+        replyLineMessage(replyToken, '❌ อ่านยอดเงินในสลิปภาพนี้ไม่ชัดเจน\n💡 แนะนำ: ถ่ายภาพให้เห็นตัวเลขยอดเงินชัดเจน หรือพิมพ์บันทึกง่ายๆ เช่น "FamilyMart 30" ครับ');
       }
 
     } else if (msgType === 'text') {
