@@ -46,13 +46,50 @@ function handleLineEvent(event) {
 
     } else if (msgType === 'text') {
       const text = event.message.text.trim();
+      const lower = text.toLowerCase();
+
+      // Command 1: Open Live Dashboard & Sheet Link
+      if (['link', 'dashboard', 'แดชบอร์ด', 'เว็บ', 'ดูเว็บ', 'dash', 'สรุป'].indexOf(lower) !== -1) {
+        const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+        const sheetUrl = 'https://docs.google.com/spreadsheets/d/' + config.SPREADSHEET_ID + '/edit';
+        const linkMsg = '📊 AI Personal Finance OS\n\n' +
+          '🌐 เปิดดู Live Dashboard:\n' + webAppUrl + '\n\n' +
+          '📑 เปิดดู Google Sheet:\n' + sheetUrl + '\n\n' +
+          '💡 เคล็ดลับ: แตะลิงก์เพื่อดูกราฟ รายจ่าย และงบประมาณแบบเรียลไทม์ได้เลยครับ!';
+        replyLineMessage(replyToken, linkMsg);
+        return;
+      }
+
+      // Command 2: Help & Greetings (Prevents recording 0 amount into sheet)
+      if (['help', 'วิธีใช้', 'เมนู', 'menu', 'คำสั่ง', 'ทดสอบ', 'test', 'สวัสดี', 'hello', 'hi'].indexOf(lower) !== -1) {
+        const helpMsg = '👋 สวัสดีครับ! ผมคือ AI บอทผู้ช่วยบันทึกการเงินของคุณ\n\n' +
+          '📌 ตัวอย่างวิธีบันทึกง่ายๆ:\n' +
+          '1. บันทึกรายจ่าย: "กาแฟ 65" หรือ "Taxi 150"\n' +
+          '2. บันทึกหลายรายการ: "เติมเงิน 30, ข้าว 60"\n' +
+          '3. บันทึกรายรับ: "+เงินเดือน 50000" หรือ "ขายของ 1200"\n' +
+          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย บอทจะดึงยอดรวมให้อัตโนมัติ\n' +
+          '5. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
+        replyLineMessage(replyToken, helpMsg);
+        return;
+      }
+
       const parsed = parseQuickEntryHybrid(text, config.GEMINI_API_KEY);
       
+      // Filter out invalid items (must have positive amount)
+      var validItems = [];
       if (parsed && parsed.length) {
-        var replyText = '✅ Recorded ' + parsed.length + ' transaction(s):\n';
+        for (var k = 0; k < parsed.length; k++) {
+          if (parsed[k] && parsed[k].amount && parsed[k].amount > 0) {
+            validItems.push(parsed[k]);
+          }
+        }
+      }
+
+      if (validItems.length > 0) {
+        var replyText = '✅ Recorded ' + validItems.length + ' transaction(s):\n';
         var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-        for (var i = 0; i < parsed.length; i++) {
-          var item = parsed[i];
+        for (var i = 0; i < validItems.length; i++) {
+          var item = validItems[i];
           if (!item.date || item.date === 'null') {
             item.date = today;
           }
@@ -67,7 +104,7 @@ function handleLineEvent(event) {
         }
         replyLineMessage(replyToken, replyText);
       } else {
-        replyLineMessage(replyToken, '💡 พิมพ์บันทึกง่ายๆ เช่น: "กาแฟ 65, Taxi 150" หรือส่งภาพสลิปใบเสร็จครับ');
+        replyLineMessage(replyToken, '💡 พิมพ์บันทึกง่ายๆ เช่น: "กาแฟ 65, Taxi 150" หรือพิมพ์ "link" เพื่อเปิดแดชบอร์ดครับ');
       }
     }
   }
