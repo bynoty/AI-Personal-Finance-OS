@@ -91,12 +91,17 @@ function replyLineMessage(replyToken, text) {
     messages: [{ type: 'text', text: text }]
   };
 
-  UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { 'Authorization': 'Bearer ' + config.LINE_CHANNEL_ACCESS_TOKEN },
-    payload: JSON.stringify(payload)
-  });
+  try {
+    UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'Authorization': 'Bearer ' + config.LINE_CHANNEL_ACCESS_TOKEN },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+  } catch (err) {
+    Logger.log('replyLineMessage error: ' + err.toString());
+  }
 }
 
 function validateLineSignature(body, signature) {

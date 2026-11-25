@@ -13,7 +13,11 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
   const mimeType = imageBlob.getContentType() || 'image/jpeg';
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
 
-  const prompt = 'Current Date: ' + today + '. You are a professional receipt parser. Analyze this receipt image and return ONLY a valid JSON object without markdown formatting. Extract: merchant, branch, date (YYYY-MM-DD format, use ' + today + ' if year or date missing), time (HH:MM), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total, category (Food/Transportation/Shopping/Utilities/Health/Education/Travel/Insurance/Investment/Tax/Donation/Others), paymentMethod (Cash/Transfer/Credit Card/Debit Card/QR Payment/PromptPay/Other), wallet (Cash/Bank/Credit Card/PromptPay/E-Wallet).';
+  const prompt = 'Current Date: ' + today + '. You are an expert financial receipt parser. ' +
+    'CRITICAL INSTRUCTION: Prioritize extracting the final total amount, merchant name, and date. ' +
+    'Even if the receipt is long, folded, taken from far away, or contains dozens of grocery items, NEVER fail. ' +
+    'If line items are blurry, incomplete, or too numerous (e.g. supermarket receipt), return an empty items array [] or only visible items, but ALWAYS extract the final total number, merchant name, and date. ' +
+    'Extract: merchant, branch, date (YYYY-MM-DD, use ' + today + ' if missing or year unclear), time (HH:MM), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total, category (Food & Drink/Transportation/Shopping/Utilities/Health/Education/Travel/Others), paymentMethod, wallet. Return valid JSON only without markdown formatting.';
 
   const payload = {
     contents: [
@@ -41,12 +45,32 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
     muteHttpExceptions: true
   };
 
-  const response = UrlFetchApp.fetch(url, options);
-  const json = JSON.parse(response.getContentText());
+  try {
+    const response = UrlFetchApp.fetch(url, options);
+    const json = JSON.parse(response.getContentText());
 
-  if (json.candidates && json.candidates[0].content.parts[0].text) {
-    const text = json.candidates[0].content.parts[0].text;
-    return JSON.parse(text.replace(/```json/g, '').replace(/```/g, '').trim());
+    if (json.candidates && json.candidates[0].content && json.candidates[0].content.parts && json.candidates[0].content.parts[0].text) {
+      const text = json.candidates[0].content.parts[0].text;
+      const cleanJson = text.replace(/```json/gi, '').replace(/```/gi, '').trim();
+      const parsed = JSON.parse(cleanJson);
+      
+      // Fallback: If total or amount is string, convert to float
+      if (parsed.total && typeof parsed.total === 'string') {
+        parsed.total = parseFloat(parsed.total.replace(/,/g, '')) || 0;
+      }
+      if (parsed.amount && typeof parsed.amount === 'string') {
+        parsed.amount = parseFloat(parsed.amount.replace(/,/g, '')) || 0;
+      }
+      if (!parsed.total && parsed.amount) {
+        parsed.total = parsed.amount;
+      }
+      if (!parsed.amount && parsed.total) {
+        parsed.amount = parsed.total;
+      }
+      return parsed;
+    }
+  } catch (err) {
+    Logger.log('extractReceiptWithGemini error: ' + err.toString());
   }
 
   return null;
@@ -79,10 +103,11 @@ function parseQuickEntryHybrid(text, apiKey) {
 }
 
 /**
- * Local Rule-Based Parser (Zero AI cost, splits by comma/newline/semicolon)
+ * Local Rule-Based Parser (Zero AI cost, splits by comma/newline/semicolon/slash/pipe)
  */
 function parseTextLocalRules(text) {
-  const rawParts = text.split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+  // Support standard comma, fullwidth comma (\uFF0C), semicolon, newline, slash, pipe
+  const rawParts = text.split(/[,;\n\uFF0C/|]+/).map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
   if (!rawParts.length) return null;
 
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
@@ -94,7 +119,7 @@ function parseTextLocalRules(text) {
     let amount = 0;
     let explicitType = null;
 
-    // Pattern 1: "[Name] [Amount]" e.g. "กาแฟ 65", "Taxi 150", "ข้าวผัด 50.5", "+เงินเดือน 50000"
+    // Pattern 1: "[Name] [Amount]" e.g. "กาแฟ 65", "Taxi 150", "เติมเงิน 30", "Econsave 180.10", "+เงินเดือน 50000"
     var match1 = part.match(/^([^\d]+?)\s*[:=-]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:บาท|บ\.|b|฿)?$/i);
 
     // Pattern 2: "[Amount] [Name]" e.g. "65 กาแฟ", "150 taxi", "+50000 เงินเดือน"
@@ -140,15 +165,15 @@ function parseTextLocalRules(text) {
 }
 
 /**
- * Categorize by Thai & English keywords
+ * Categorize by Thai & English keywords (Extensive Dictionary)
  */
 function categorizeByKeywords(name, explicitType) {
   const lower = name.toLowerCase();
 
   // Income
   const incomeKeywords = [
-    'เงินเดือน', 'โอที', 'โบนัส', 'ปันผล', 'ดอกเบี้ย', 'เงินคืน', 'ขายของ', 'รายได้', 'จ้าง',
-    'salary', 'bonus', 'dividend', 'interest', 'refund', 'income', 'earning', 'revenue'
+    'เงินเดือน', 'โอที', 'โบนัส', 'ปันผล', 'ดอกเบี้ย', 'เงินคืน', 'ขายของ', 'รายได้', 'จ้าง', 'คอมมิชชั่น',
+    'salary', 'bonus', 'dividend', 'interest', 'refund', 'income', 'earning', 'revenue', 'freelance'
   ];
   for (var i = 0; i < incomeKeywords.length; i++) {
     if (lower.indexOf(incomeKeywords[i]) !== -1) {
@@ -165,12 +190,39 @@ function categorizeByKeywords(name, explicitType) {
     return { type: 'Income', category: 'Other Income', wallet: 'Bank', paymentMethod: 'Transfer' };
   }
 
+  // Utilities & Bills (ค่าโทร, เติมเงิน, ค่าน้ำ, ค่าไฟ, เน็ต)
+  const utilKeywords = [
+    'เติมเงิน', 'เติมเงินมือถือ', 'topup', 'top-up', 'มือถือ', 'โทรศัพท์', 'ค่าโทร', 'ค่าเน็ต', 'เน็ต',
+    'เน็ตบ้าน', 'ค่าไฟ', 'ไฟฟ้า', 'ค่าน้ำ', 'ค่าห้อง', 'ค่าคอนโด', 'ค่าเช่า', 'บิล', 'bill', 'electric',
+    'water', 'internet', 'rent', 'wifi', 'ais', 'true', 'dtac', 'nt', '3bb', 'pea', 'mea', 'mwa', 'pwa'
+  ];
+  for (var i = 0; i < utilKeywords.length; i++) {
+    if (lower.indexOf(utilKeywords[i]) !== -1) {
+      return { type: 'Expense', category: 'Utilities', wallet: 'Bank', paymentMethod: 'Transfer' };
+    }
+  }
+
+  // Shopping (ซุปเปอร์, ห้าง, เสื้อผ้า, ของใช้)
+  const shopKeywords = [
+    'econsave', 'อีคอนเซฟ', 'supermarket', 'ซุปเปอร์', 'ซูเปอร์', 'makro', 'แม็คโคร', 'แมคโคร',
+    'เซเว่น', '7-11', '711', 'shopee', 'lazada', 'บิ๊กซี', 'big c', 'โลตัส', 'lotus', 'cj', 'ซีเจ',
+    'tops', 'ท็อปส์', 'gourmet', 'foodland', 'ฟู้ดแลนด์', 'villamarket', 'วิลล่า', 'donki', 'ดองกิ',
+    'ikea', 'อิเกีย', 'mr diy', 'mr.diy', 'watson', 'วัตสัน', 'boots', 'บู๊ทส์',
+    'ซื้อของ', 'เสื้อ', 'กางเกง', 'รองเท้า', 'ห้าง', 'shop', 'shopping', 'mall'
+  ];
+  for (var i = 0; i < shopKeywords.length; i++) {
+    if (lower.indexOf(shopKeywords[i]) !== -1) {
+      return { type: 'Expense', category: 'Shopping', wallet: 'PromptPay', paymentMethod: 'PromptPay' };
+    }
+  }
+
   // Food & Drink
   const foodKeywords = [
     'กาแฟ', 'ชา', 'ข้าว', 'อาหาร', 'ขนม', 'น้ำ', 'นม', 'ก๋วยเตี๋ยว', 'ส้มตำ', 'ชาบู', 'หมูกระทะ',
     'บุฟเฟต์', 'พิซซ่า', 'เบอร์เกอร์', 'เค้ก', 'เบียร์', 'ไวน์', 'เหล้า', 'กิน', 'มื้อ',
     'coffee', 'cafe', 'tea', 'food', 'lunch', 'dinner', 'breakfast', 'meal', 'drink',
-    'starbucks', 'kfc', 'mcdonald', 'burger', 'pizza', 'snack', 'water'
+    'starbucks', 'kfc', 'mcdonald', 'burger', 'pizza', 'snack', 'water',
+    'zus', 'zus coffee', 'speed mart', '99 speed mart', 'speedmart', 'mixue', 'เต่าบิน', 'ชาพะยอม', 'ชาตรามือ', 'อเมซอน', 'amazon'
   ];
   for (var i = 0; i < foodKeywords.length; i++) {
     if (lower.indexOf(foodKeywords[i]) !== -1) {
@@ -181,33 +233,12 @@ function categorizeByKeywords(name, explicitType) {
   // Transportation
   const transKeywords = [
     'taxi', 'แท็กซี่', 'grab', 'แกร็บ', 'bts', 'mrt', 'รถเมล์', 'ค่ารถ', 'น้ำมัน', 'เติมน้ำมัน',
-    'ปั๊ม', 'ทางด่วน', 'วิน', 'มอเตอร์ไซค์', 'ค่าเรือ', 'ที่จอดรถ', 'fuel', 'gas', 'train', 'bus', 'transport', 'parking'
+    'ปั๊ม', 'ทางด่วน', 'วิน', 'มอเตอร์ไซค์', 'ค่าเรือ', 'ที่จอดรถ', 'fuel', 'gas', 'train', 'bus', 'transport', 'parking',
+    'shell', 'ptt', 'บางจาก', 'caltex', 'esso', 'bpt', 'easy pass', 'm-flow', 'srt', 'แอร์พอร์ตลิงก์'
   ];
   for (var i = 0; i < transKeywords.length; i++) {
     if (lower.indexOf(transKeywords[i]) !== -1) {
       return { type: 'Expense', category: 'Transportation', wallet: 'PromptPay', paymentMethod: 'PromptPay' };
-    }
-  }
-
-  // Shopping
-  const shopKeywords = [
-    'เซเว่น', '7-11', '711', 'shopee', 'lazada', 'บิ๊กซี', 'big c', 'โลตัส', 'lotus', 'cj', 'ซีเจ',
-    'ซื้อของ', 'เสื้อ', 'กางเกง', 'รองเท้า', 'ห้าง', 'shop', 'shopping', 'mall', 'supermarket'
-  ];
-  for (var i = 0; i < shopKeywords.length; i++) {
-    if (lower.indexOf(shopKeywords[i]) !== -1) {
-      return { type: 'Expense', category: 'Shopping', wallet: 'PromptPay', paymentMethod: 'PromptPay' };
-    }
-  }
-
-  // Utilities & Bills
-  const utilKeywords = [
-    'ค่าไฟ', 'ไฟฟ้า', 'ค่าน้ำ', 'ค่าเน็ต', 'เน็ต', 'ค่าโทร', 'ค่าห้อง', 'ค่าคอนโด', 'ค่าเช่า',
-    'บิล', 'bill', 'electric', 'water', 'internet', 'rent', 'wifi', 'ais', 'true', 'dtac'
-  ];
-  for (var i = 0; i < utilKeywords.length; i++) {
-    if (lower.indexOf(utilKeywords[i]) !== -1) {
-      return { type: 'Expense', category: 'Utilities', wallet: 'Bank', paymentMethod: 'Transfer' };
     }
   }
 
@@ -224,7 +255,7 @@ function categorizeByKeywords(name, explicitType) {
 
   // Travel
   const travelKeywords = [
-    'โรงแรม', 'รีสอร์ท', 'ที่พัก', 'เครื่องบิน', 'ตั๋ว', 'เที่ยว', 'hotel', 'flight', 'resort', 'travel', 'trip'
+    'โรงแรม', 'รีสอร์ท', 'ที่พัก', 'เครื่องบิน', 'ตั๋ว', 'เที่ยว', 'hotel', 'flight', 'resort', 'travel', 'trip', 'agoda', 'booking'
   ];
   for (var i = 0; i < travelKeywords.length; i++) {
     if (lower.indexOf(travelKeywords[i]) !== -1) {
@@ -242,28 +273,33 @@ function categorizeByKeywords(name, explicitType) {
 }
 
 function parseQuickEntryWithGemini(text, apiKey) {
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=' + apiKey;
-  const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  const prompt = 'Current Date: ' + today + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), merchant, category, wallet, paymentMethod, date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
+  try {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=' + apiKey;
+    const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+    const prompt = 'Current Date: ' + today + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), merchant, category, wallet, paymentMethod, date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
 
-  const payload = {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { response_mime_type: 'application/json' }
-  };
+    const payload = {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { response_mime_type: 'application/json' }
+    };
 
-  const options = {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  };
+    const options = {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    };
 
-  const response = UrlFetchApp.fetch(url, options);
-  const json = JSON.parse(response.getContentText());
+    const response = UrlFetchApp.fetch(url, options);
+    const json = JSON.parse(response.getContentText());
 
-  if (json.candidates && json.candidates[0].content.parts[0].text) {
-    const respText = json.candidates[0].content.parts[0].text;
-    return JSON.parse(respText.replace(/```json/g, '').replace(/```/g, '').trim());
+    if (json.candidates && json.candidates[0].content && json.candidates[0].content.parts && json.candidates[0].content.parts[0].text) {
+      const respText = json.candidates[0].content.parts[0].text;
+      const cleanJson = respText.replace(/```json/gi, '').replace(/```/gi, '').trim();
+      return JSON.parse(cleanJson);
+    }
+  } catch (err) {
+    Logger.log('parseQuickEntryWithGemini error: ' + err.toString());
   }
   return [];
 }
