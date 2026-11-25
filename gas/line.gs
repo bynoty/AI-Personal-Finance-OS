@@ -48,8 +48,17 @@ function handleLineEvent(event) {
       const text = event.message.text.trim();
       const lower = text.toLowerCase();
 
-      // Command 1: Open Live Dashboard & Sheet Link
-      if (['link', 'dashboard', 'แดชบอร์ด', 'เว็บ', 'ดูเว็บ', 'dash', 'สรุป'].indexOf(lower) !== -1) {
+      // Command 1: Open Live Dashboard & Sheet Link (supports 'link', 'dashboard', 'daseboard', 'แดชบอร์ด', etc.)
+      const isDashboardCmd = [
+        'link', 'links', 'dashboard', 'daseboard', 'dase', 'dash', 'board',
+        'แดชบอร์ด', 'เดชบอร์ด', 'แดช', 'เดช', 'เว็บ', 'ดูเว็บ', 'สรุป', 'รายงาน'
+      ].indexOf(lower) !== -1 ||
+      lower.indexOf('dashboard') !== -1 ||
+      lower.indexOf('daseboard') !== -1 ||
+      lower.indexOf('แดชบอร์ด') !== -1 ||
+      lower.indexOf('เดชบอร์ด') !== -1;
+
+      if (isDashboardCmd) {
         const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
         const sheetUrl = 'https://docs.google.com/spreadsheets/d/' + config.SPREADSHEET_ID + '/edit';
         const linkMsg = '📊 AI Personal Finance OS\n\n' +
