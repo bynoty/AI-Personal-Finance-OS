@@ -113,9 +113,12 @@ function handleLineEvent(event) {
 function fetchLineContentBlob(messageId, accessToken) {
   const url = 'https://api-data.line.me/v2/bot/message/' + messageId + '/content';
   const response = UrlFetchApp.fetch(url, {
-    headers: { 'Authorization': 'Bearer ' + accessToken }
+    headers: { 'Authorization': 'Bearer ' + accessToken },
+    muteHttpExceptions: true
   });
-  return response.getBlob();
+  const blob = response.getBlob();
+  blob.setContentType('image/jpeg');
+  return blob;
 }
 
 function replyLineMessage(replyToken, text) {

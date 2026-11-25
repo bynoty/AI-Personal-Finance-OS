@@ -5,6 +5,26 @@
 
 function doGet(e) {
   try {
+    if (e && e.parameter && e.parameter.action === 'testGemini') {
+      const config = getConfig();
+      const model = e.parameter.model || 'gemini-flash-lite-latest';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + config.GEMINI_API_KEY;
+      const resp = UrlFetchApp.fetch(url, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({ contents: [{ parts: [{ text: 'Hello, reply with OK' }] }] }),
+        muteHttpExceptions: true
+      });
+      return ContentService.createTextOutput(resp.getContentText()).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (e && e.parameter && e.parameter.action === 'listModels') {
+      const config = getConfig();
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' + config.GEMINI_API_KEY;
+      const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+      return ContentService.createTextOutput(resp.getContentText()).setMimeType(ContentService.MimeType.JSON);
+    }
+
     const html = HtmlService.createTemplateFromFile('dashboard')
       .evaluate()
       .setTitle('AI Personal Finance OS')
