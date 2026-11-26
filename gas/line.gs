@@ -54,9 +54,11 @@ function handleLineEvent(event) {
       const lower = text.toLowerCase();
 
       // Command 1: Financial Summary ('สรุปวันนี้', 'วันนี้', 'today', 'สรุปเดือนนี้', 'เดือนนี้', 'month', 'สรุป')
-      const isSummaryToday = ['สรุปวันนี้', 'วันนี้', 'today', 'summary today'].indexOf(lower) !== -1;
+      const isSummaryToday = [
+        'สรุปวันนี้', 'วันนี้', 'today', 'summary today', 'ยอดวันนี้', 'สรุปวัน'
+      ].indexOf(lower) !== -1;
       const isSummaryMonth = [
-        'สรุปเดือนนี้', 'เดือนนี้', 'month', 'this month', 'สรุปเดือน', 'summary month', 'สรุป', 'summary'
+        'สรุปเดือนนี้', 'เดือนนี้', 'month', 'this month', 'สรุปเดือน', 'summary month', 'สรุป', 'summary', 'สรุปยอด', 'สรุปค่าใช้จ่าย'
       ].indexOf(lower) !== -1;
 
       if (isSummaryToday || isSummaryMonth) {

@@ -279,7 +279,7 @@ function buildSummaryFlex(summary, config) {
         contents: [
           { type: 'text', text: 'AI PERSONAL FINANCE OS', color: '#10b981', size: 'xxs', weight: 'bold' },
           { type: 'text', text: '📊 สรุปภาพรวมการเงิน', color: '#ffffff', size: 'md', weight: 'bold', margin: 'xs' },
-          { type: 'text', text: periodLabel, color: '#94a3b8', size: 'xs', margin: 'xxs' }
+          { type: 'text', text: periodLabel, color: '#94a3b8', size: 'xs', margin: 'xs' }
         ]
       },
       body: {
@@ -345,7 +345,14 @@ function buildSummaryFlex(summary, config) {
               { type: 'text', text: 'หมวดหมู่ที่มีการใช้จ่ายสูงสุด:', size: 'xs', color: '#64748b', weight: 'bold', margin: 'xs' },
               { type: 'box', layout: 'vertical', margin: 'xs', contents: catBoxes }
             ]
-          } : { type: 'filler' }
+          } : {
+            type: 'box',
+            layout: 'vertical',
+            margin: 'md',
+            contents: [
+              { type: 'text', text: 'ยังไม่มีรายการใช้จ่ายในหมวดหมู่นี้', size: 'xs', color: '#94a3b8', align: 'center' }
+            ]
+          }
         ]
       },
       footer: {
@@ -358,7 +365,7 @@ function buildSummaryFlex(summary, config) {
             type: 'button',
             action: {
               type: 'uri',
-              label: '📊 เปิดดู Live Dashboard เต็มรูปแบบ',
+              label: '📊 เปิดดู Live Dashboard',
               uri: webAppUrl
             },
             style: 'primary',

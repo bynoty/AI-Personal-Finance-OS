@@ -3,7 +3,18 @@
  */
 
 function getAllTransactions() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const config = getConfig();
+  let ss = null;
+  try {
+    ss = SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {}
+  if (!ss && config.SPREADSHEET_ID) {
+    try {
+      ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    } catch (e) {}
+  }
+  if (!ss) return [];
+
   const sheet = ss.getSheetByName('Transactions');
   if (!sheet) return [];
 
