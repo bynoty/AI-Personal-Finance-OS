@@ -29,17 +29,22 @@ function handleLineEvent(event) {
         receiptData.attachmentUrl = imageUrl;
         saveTransactionToSheet(receiptData);
         
-        var replyMsg = '✅ Receipt Recorded!\n' +
-          '🏪 Merchant: ' + (receiptData.merchant || 'N/A') + '\n' +
-          '📅 Date: ' + (receiptData.date || 'Today') + '\n' +
-          '💰 Total: ' + (receiptData.total || 0) + ' ' + config.CURRENCY + '\n' +
-          '🏷️ Category: ' + (receiptData.category || 'Food');
-        
-        if (receiptData.items && receiptData.items.length) {
-          replyMsg += '\n📦 Items: ' + receiptData.items.length + ' item(s)';
-        }
+        try {
+          const flexMsg = buildReceiptFlex(receiptData, config);
+          replyLineMessage(replyToken, flexMsg);
+        } catch (fErr) {
+          var replyMsg = '✅ Receipt Recorded!\n' +
+            '🏪 Merchant: ' + (receiptData.merchant || 'N/A') + '\n' +
+            '📅 Date: ' + (receiptData.date || 'Today') + '\n' +
+            '💰 Total: ' + (receiptData.total || 0) + ' ' + config.CURRENCY + '\n' +
+            '🏷️ Category: ' + (receiptData.category || 'Food');
+          
+          if (receiptData.items && receiptData.items.length) {
+            replyMsg += '\n📦 Items: ' + receiptData.items.length + ' item(s)';
+          }
 
-        replyLineMessage(replyToken, replyMsg);
+          replyLineMessage(replyToken, replyMsg);
+        }
       } else {
         replyLineMessage(replyToken, '❌ อ่านยอดเงินในสลิปภาพนี้ไม่ชัดเจน\n💡 แนะนำ: ถ่ายภาพให้เห็นตัวเลขยอดเงินชัดเจน หรือพิมพ์บันทึกง่ายๆ เช่น "FamilyMart 30" ครับ');
       }
@@ -48,10 +53,36 @@ function handleLineEvent(event) {
       const text = event.message.text.trim();
       const lower = text.toLowerCase();
 
-      // Command 1: Open Live Dashboard & Sheet Link (supports 'link', 'dashboard', 'daseboard', 'แดชบอร์ด', etc.)
+      // Command 1: Financial Summary ('สรุปวันนี้', 'วันนี้', 'today', 'สรุปเดือนนี้', 'เดือนนี้', 'month', 'สรุป')
+      const isSummaryToday = ['สรุปวันนี้', 'วันนี้', 'today', 'summary today'].indexOf(lower) !== -1;
+      const isSummaryMonth = [
+        'สรุปเดือนนี้', 'เดือนนี้', 'month', 'this month', 'สรุปเดือน', 'summary month', 'สรุป', 'summary'
+      ].indexOf(lower) !== -1;
+
+      if (isSummaryToday || isSummaryMonth) {
+        const period = isSummaryToday ? 'today' : 'month';
+        const summary = getFinancialSummary(period);
+        try {
+          const flexMsg = buildSummaryFlex(summary, config);
+          replyLineMessage(replyToken, flexMsg);
+        } catch (sErr) {
+          const pLabel = period === 'today' ? 'วันนี้' : 'เดือนนี้';
+          var textReply = '📊 สรุปยอดเงิน ' + pLabel + ' (' + summary.dateStr + '):\n\n' +
+            '💸 รายจ่าย: ' + summary.expense.toLocaleString('en-US') + ' ' + summary.currency + '\n' +
+            '💰 รายรับ: ' + summary.income.toLocaleString('en-US') + ' ' + summary.currency + '\n' +
+            '📈 คงเหลือ: ' + summary.balance.toLocaleString('en-US') + ' ' + summary.currency + '\n' +
+            '📝 จำนวน: ' + summary.count + ' รายการ\n\n' +
+            '🌐 เปิดดู Live Dashboard:\n' +
+            'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+          replyLineMessage(replyToken, textReply);
+        }
+        return;
+      }
+
+      // Command 2: Open Live Dashboard & Sheet Link (supports 'link', 'dashboard', 'daseboard', 'แดชบอร์ด', etc.)
       const isDashboardCmd = [
         'link', 'links', 'dashboard', 'daseboard', 'dase', 'dash', 'board',
-        'แดชบอร์ด', 'เดชบอร์ด', 'แดช', 'เดช', 'เว็บ', 'ดูเว็บ', 'สรุป', 'รายงาน'
+        'แดชบอร์ด', 'เดชบอร์ด', 'แดช', 'เดช', 'เว็บ', 'ดูเว็บ', 'รายงาน'
       ].indexOf(lower) !== -1 ||
       lower.indexOf('dashboard') !== -1 ||
       lower.indexOf('daseboard') !== -1 ||
@@ -69,15 +100,16 @@ function handleLineEvent(event) {
         return;
       }
 
-      // Command 2: Help & Greetings (Prevents recording 0 amount into sheet)
+      // Command 3: Help & Greetings (Prevents recording 0 amount into sheet)
       if (['help', 'วิธีใช้', 'เมนู', 'menu', 'คำสั่ง', 'ทดสอบ', 'test', 'สวัสดี', 'hello', 'hi'].indexOf(lower) !== -1) {
         const helpMsg = '👋 สวัสดีครับ! ผมคือ AI บอทผู้ช่วยบันทึกการเงินของคุณ\n\n' +
-          '📌 ตัวอย่างวิธีบันทึกง่ายๆ:\n' +
+          '📌 คำสั่งที่ใช้งานได้:\n' +
           '1. บันทึกรายจ่าย: "กาแฟ 65" หรือ "Taxi 150"\n' +
           '2. บันทึกหลายรายการ: "เติมเงิน 30, ข้าว 60"\n' +
           '3. บันทึกรายรับ: "+เงินเดือน 50000" หรือ "ขายของ 1200"\n' +
-          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย บอทจะดึงยอดรวมให้อัตโนมัติ\n' +
-          '5. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
+          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย ระบบจะบันทึกให้อัตโนมัติ\n' +
+          '5. ดูสรุปยอดเงิน: พิมพ์ "สรุปวันนี้" หรือ "สรุปเดือนนี้"\n' +
+          '6. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
         replyLineMessage(replyToken, helpMsg);
         return;
       }
@@ -95,7 +127,6 @@ function handleLineEvent(event) {
       }
 
       if (validItems.length > 0) {
-        var replyText = '✅ Recorded ' + validItems.length + ' transaction(s):\n';
         var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
         for (var i = 0; i < validItems.length; i++) {
           var item = validItems[i];
@@ -109,11 +140,21 @@ function handleLineEvent(event) {
             item.description = item.merchant;
           }
           saveTransactionToSheet(item);
-          replyText += '• ' + item.merchant + ' (' + (item.category || 'General') + '): ' + item.amount + ' ' + config.CURRENCY + '\n';
         }
-        replyLineMessage(replyToken, replyText);
+
+        try {
+          const flexMsg = buildQuickEntryFlex(validItems, config);
+          replyLineMessage(replyToken, flexMsg);
+        } catch (fErr) {
+          var replyText = '✅ Recorded ' + validItems.length + ' transaction(s):\n';
+          for (var j = 0; j < validItems.length; j++) {
+            var it = validItems[j];
+            replyText += '• ' + it.merchant + ' (' + (it.category || 'General') + '): ' + it.amount + ' ' + config.CURRENCY + '\n';
+          }
+          replyLineMessage(replyToken, replyText);
+        }
       } else {
-        replyLineMessage(replyToken, '💡 พิมพ์บันทึกง่ายๆ เช่น: "กาแฟ 65, Taxi 150" หรือพิมพ์ "link" เพื่อเปิดแดชบอร์ดครับ');
+        replyLineMessage(replyToken, '💡 พิมพ์บันทึกง่ายๆ เช่น: "กาแฟ 65, Taxi 150"\nหรือพิมพ์ "สรุป" เพื่อดูยอดเงิน / "link" เพื่อเปิดแดชบอร์ดครับ');
       }
     }
   }
@@ -130,24 +171,51 @@ function fetchLineContentBlob(messageId, accessToken) {
   return blob;
 }
 
-function replyLineMessage(replyToken, text) {
+function replyLineMessage(replyToken, content) {
   const config = getConfig();
   if (!config.LINE_CHANNEL_ACCESS_TOKEN || !replyToken) return;
 
   const url = 'https://api.line.me/v2/bot/message/reply';
+  let messages = [];
+
+  if (typeof content === 'string') {
+    messages = [{ type: 'text', text: content }];
+  } else if (Array.isArray(content)) {
+    messages = content;
+  } else if (typeof content === 'object') {
+    messages = [content];
+  }
+
   const payload = {
     replyToken: replyToken,
-    messages: [{ type: 'text', text: text }]
+    messages: messages
   };
 
   try {
-    UrlFetchApp.fetch(url, {
+    const resp = UrlFetchApp.fetch(url, {
       method: 'post',
       contentType: 'application/json',
       headers: { 'Authorization': 'Bearer ' + config.LINE_CHANNEL_ACCESS_TOKEN },
       payload: JSON.stringify(payload),
       muteHttpExceptions: true
     });
+
+    const code = resp.getResponseCode();
+    if (code >= 400) {
+      Logger.log('replyLineMessage LINE API response code: ' + code + ' | ' + resp.getContentText());
+      if (typeof content === 'object' && content.altText) {
+        UrlFetchApp.fetch(url, {
+          method: 'post',
+          contentType: 'application/json',
+          headers: { 'Authorization': 'Bearer ' + config.LINE_CHANNEL_ACCESS_TOKEN },
+          payload: JSON.stringify({
+            replyToken: replyToken,
+            messages: [{ type: 'text', text: content.altText }]
+          }),
+          muteHttpExceptions: true
+        });
+      }
+    }
   } catch (err) {
     Logger.log('replyLineMessage error: ' + err.toString());
   }
