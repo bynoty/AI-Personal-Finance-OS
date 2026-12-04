@@ -1,11 +1,14 @@
 /**
- * LINE Flex Message Templates & Builders
+ * LINE Flex Message Templates & Builders (Multi-Currency THB & MYR/RM)
  */
 
 function buildReceiptFlex(data, config) {
-  const currency = config.CURRENCY || '฿';
+  const curr = normalizeCurrency(data.currency, (config && config.DEFAULT_CURRENCY) || 'THB');
+  const rate = (config && config.MYR_TO_THB_RATE) || 7.70;
   const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
-  const totalStr = (Number(data.total) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const totalNum = Number(data.total) || 0;
+  const totalDisplay = formatMoneyAmount(totalNum, curr);
+  const currBadge = curr === 'MYR' ? '🇲🇾 MYR (RM)' : '🇹🇭 THB (฿)';
 
   const bodyContents = [
     {
@@ -41,6 +44,15 @@ function buildReceiptFlex(data, config) {
       layout: 'horizontal',
       margin: 'md',
       contents: [
+        { type: 'text', text: '💱 สกุลเงิน', size: 'sm', color: '#64748b' },
+        { type: 'text', text: currBadge, size: 'sm', weight: 'bold', color: curr === 'MYR' ? '#d97706' : '#0284c7', align: 'end' }
+      ]
+    },
+    {
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'xs',
+      contents: [
         { type: 'text', text: '📅 วันที่', size: 'sm', color: '#64748b' },
         { type: 'text', text: String(data.date || 'Today'), size: 'sm', color: '#0f172a', align: 'end' }
       ]
@@ -59,7 +71,6 @@ function buildReceiptFlex(data, config) {
     });
   }
 
-  // Items sample if available
   if (data.items && data.items.length) {
     bodyContents.push({
       type: 'box',
@@ -72,7 +83,6 @@ function buildReceiptFlex(data, config) {
     });
   }
 
-  // Total
   bodyContents.push(
     {
       type: 'separator',
@@ -84,14 +94,26 @@ function buildReceiptFlex(data, config) {
       margin: 'md',
       contents: [
         { type: 'text', text: 'ยอดชำระ', size: 'md', weight: 'bold', color: '#0f172a', gravity: 'center' },
-        { type: 'text', text: totalStr + ' ' + currency, size: 'xl', weight: 'bold', color: '#ef4444', align: 'end' }
+        { type: 'text', text: totalDisplay, size: 'xl', weight: 'bold', color: '#ef4444', align: 'end' }
       ]
     }
   );
 
+  if (curr === 'MYR') {
+    const thbApprox = formatMoneyAmount(totalNum * rate, 'THB');
+    bodyContents.push({
+      type: 'text',
+      text: '≈ ' + thbApprox + ' (เรท 1 RM = ' + rate + ' ฿)',
+      size: 'xs',
+      color: '#64748b',
+      align: 'end',
+      margin: 'xs'
+    });
+  }
+
   return {
     type: 'flex',
-    altText: '✅ บันทึกสลิปสำเร็จ: ' + (data.merchant || '') + ' (' + totalStr + ' ' + currency + ')',
+    altText: '✅ บันทึกสลิปสำเร็จ: ' + (data.merchant || '') + ' (' + totalDisplay + ')',
     contents: {
       type: 'bubble',
       size: 'mega',
@@ -135,17 +157,31 @@ function buildReceiptFlex(data, config) {
 }
 
 function buildQuickEntryFlex(items, config) {
-  const currency = config.CURRENCY || '฿';
+  const rate = (config && config.MYR_TO_THB_RATE) || 7.70;
+  const defaultCurr = (config && config.DEFAULT_CURRENCY) || 'THB';
   const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
-  
-  let totalSum = 0;
+
+  let thbSum = 0;
+  let myrSum = 0;
+  let hasTHB = false;
+  let hasMYR = false;
   const listContents = [];
 
   for (var i = 0; i < items.length; i++) {
     const it = items[i];
     const amt = Number(it.amount) || 0;
-    totalSum += amt;
+    const curr = normalizeCurrency(it.currency, defaultCurr);
     const isIncome = it.type === 'Income';
+
+    if (curr === 'MYR') {
+      myrSum += amt;
+      hasMYR = true;
+    } else {
+      thbSum += amt;
+      hasTHB = true;
+    }
+
+    const amtDisplay = (isIncome ? '+' : '') + formatMoneyAmount(amt, curr);
 
     listContents.push({
       type: 'box',
@@ -154,14 +190,14 @@ function buildQuickEntryFlex(items, config) {
       contents: [
         {
           type: 'text',
-          text: (isIncome ? '🔺 ' : '• ') + String(it.merchant).substring(0, 20),
+          text: (isIncome ? '🔺 ' : '• ') + String(it.merchant).substring(0, 18),
           size: 'sm',
           color: '#1e293b',
           flex: 3
         },
         {
           type: 'text',
-          text: (it.category || 'General'),
+          text: (curr === 'MYR' ? '🇲🇾 ' : '🇹🇭 ') + (it.category || 'General'),
           size: 'xxs',
           color: '#64748b',
           align: 'center',
@@ -170,7 +206,7 @@ function buildQuickEntryFlex(items, config) {
         },
         {
           type: 'text',
-          text: (isIncome ? '+' : '') + amt.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 }),
+          text: amtDisplay,
           size: 'sm',
           weight: 'bold',
           color: isIncome ? '#10b981' : '#ef4444',
@@ -181,9 +217,57 @@ function buildQuickEntryFlex(items, config) {
     });
   }
 
+  let totalLabel = 'ยอดรวมทั้งหมด';
+  let totalDisplay = '';
+  let subNote = '';
+
+  if (hasMYR && !hasTHB) {
+    totalDisplay = formatMoneyAmount(myrSum, 'MYR');
+    subNote = '≈ ' + formatMoneyAmount(myrSum * rate, 'THB') + ' (เรท ' + rate + ')';
+  } else if (hasTHB && !hasMYR) {
+    totalDisplay = formatMoneyAmount(thbSum, 'THB');
+  } else {
+    const combinedTHB = thbSum + (myrSum * rate);
+    totalLabel = 'รวมเทียบเท่าบาท';
+    totalDisplay = '≈ ' + formatMoneyAmount(combinedTHB, 'THB');
+    subNote = '🇹🇭 ' + formatMoneyAmount(thbSum, 'THB') + ' + 🇲🇾 ' + formatMoneyAmount(myrSum, 'MYR');
+  }
+
+  const bodyContents = [
+    {
+      type: 'box',
+      layout: 'vertical',
+      contents: listContents
+    },
+    {
+      type: 'separator',
+      margin: 'md'
+    },
+    {
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'md',
+      contents: [
+        { type: 'text', text: totalLabel, size: 'sm', weight: 'bold', color: '#0f172a' },
+        { type: 'text', text: totalDisplay, size: 'md', weight: 'bold', color: '#0f172a', align: 'end' }
+      ]
+    }
+  ];
+
+  if (subNote) {
+    bodyContents.push({
+      type: 'text',
+      text: subNote,
+      size: 'xs',
+      color: '#64748b',
+      align: 'end',
+      margin: 'xs'
+    });
+  }
+
   return {
     type: 'flex',
-    altText: '✅ บันทึก ' + items.length + ' รายการสำเร็จ (รวม ' + totalSum + ' ' + currency + ')',
+    altText: '✅ บันทึก ' + items.length + ' รายการสำเร็จ (' + totalDisplay + ')',
     contents: {
       type: 'bubble',
       size: 'mega',
@@ -201,26 +285,7 @@ function buildQuickEntryFlex(items, config) {
         type: 'box',
         layout: 'vertical',
         paddingAll: '16px',
-        contents: [
-          {
-            type: 'box',
-            layout: 'vertical',
-            contents: listContents
-          },
-          {
-            type: 'separator',
-            margin: 'md'
-          },
-          {
-            type: 'box',
-            layout: 'horizontal',
-            margin: 'md',
-            contents: [
-              { type: 'text', text: 'ยอดรวมทั้งหมด', size: 'sm', weight: 'bold', color: '#0f172a' },
-              { type: 'text', text: totalSum.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + ' ' + currency, size: 'md', weight: 'bold', color: '#0f172a', align: 'end' }
-            ]
-          }
-        ]
+        contents: bodyContents
       },
       footer: {
         type: 'box',
@@ -246,28 +311,180 @@ function buildQuickEntryFlex(items, config) {
 }
 
 function buildSummaryFlex(summary, config) {
-  const currency = summary.currency || '฿';
+  const rate = summary.rate || (config && config.MYR_TO_THB_RATE) || 7.70;
   const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
   const periodLabel = summary.period === 'today' ? 'วันนี้ (' + summary.dateStr + ')' : 'เดือนนี้ (' + summary.dateStr + ')';
 
+  const hasMYR = (summary.myrCount || 0) > 0;
+  const hasTHB = (summary.thbCount || 0) > 0;
+
   const catBoxes = [];
-  const topCats = summary.categories.slice(0, 4);
+  const topCats = (summary.categories || []).slice(0, 4);
   for (var i = 0; i < topCats.length; i++) {
     const c = topCats[i];
+    let catValText = '';
+    if (hasMYR && !hasTHB && c.myr > 0) {
+      catValText = formatMoneyAmount(c.myr, 'MYR');
+    } else if (hasMYR && hasTHB && c.myr > 0 && c.thb === 0) {
+      catValText = formatMoneyAmount(c.myr, 'MYR');
+    } else {
+      catValText = (hasMYR ? '≈ ' : '') + formatMoneyAmount(c.amount, 'THB');
+    }
+
     catBoxes.push({
       type: 'box',
       layout: 'horizontal',
       margin: 'xs',
       contents: [
         { type: 'text', text: '• ' + c.name, size: 'xs', color: '#334155', flex: 3 },
-        { type: 'text', text: c.amount.toLocaleString('en-US') + ' ' + currency, size: 'xs', weight: 'bold', color: '#0f172a', align: 'end', flex: 2 }
+        { type: 'text', text: catValText, size: 'xs', weight: 'bold', color: '#0f172a', align: 'end', flex: 2 }
+      ]
+    });
+  }
+
+  // Main KPI display (if only MYR, highlight MYR; otherwise show combined THB equivalent)
+  const mainExpenseText = (hasMYR && !hasTHB)
+    ? formatMoneyAmount(summary.myrExpense, 'MYR')
+    : (hasMYR ? '≈ ' : '') + formatMoneyAmount(summary.expense, 'THB');
+
+  const mainIncomeText = (hasMYR && !hasTHB)
+    ? formatMoneyAmount(summary.myrIncome, 'MYR')
+    : (hasMYR ? '≈ ' : '') + formatMoneyAmount(summary.income, 'THB');
+
+  const mainBalanceVal = (hasMYR && !hasTHB) ? summary.myrBalance : summary.balance;
+  const mainBalanceText = (mainBalanceVal >= 0 ? '+' : '-') + (
+    (hasMYR && !hasTHB)
+      ? formatMoneyAmount(Math.abs(mainBalanceVal), 'MYR')
+      : formatMoneyAmount(Math.abs(mainBalanceVal), 'THB')
+  );
+
+  const bodyContents = [
+    {
+      type: 'box',
+      layout: 'horizontal',
+      contents: [
+        {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#fef2f2',
+          cornerRadius: 'md',
+          paddingAll: '10px',
+          contents: [
+            { type: 'text', text: 'รายจ่าย (Expense)', size: 'xxs', color: '#991b1b', weight: 'bold' },
+            { type: 'text', text: mainExpenseText, size: 'sm', weight: 'bold', color: '#ef4444', margin: 'xs' }
+          ],
+          flex: 1
+        },
+        {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#ecfdf5',
+          cornerRadius: 'md',
+          paddingAll: '10px',
+          margin: 'sm',
+          contents: [
+            { type: 'text', text: 'รายรับ (Income)', size: 'xxs', color: '#065f46', weight: 'bold' },
+            { type: 'text', text: mainIncomeText, size: 'sm', weight: 'bold', color: '#10b981', margin: 'xs' }
+          ],
+          flex: 1
+        }
+      ]
+    },
+    {
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'md',
+      backgroundColor: '#f8fafc',
+      cornerRadius: 'md',
+      paddingAll: '10px',
+      contents: [
+        { type: 'text', text: 'คงเหลือสุทธิ', size: 'xs', color: '#475569', weight: 'bold', gravity: 'center' },
+        {
+          type: 'text',
+          text: mainBalanceText,
+          size: 'sm',
+          weight: 'bold',
+          color: mainBalanceVal >= 0 ? '#10b981' : '#ef4444',
+          align: 'end'
+        }
+      ]
+    }
+  ];
+
+  // Multi-currency breakdown box whenever MYR is involved
+  if (hasMYR) {
+    const splitContents = [
+      { type: 'text', text: '💱 แยกตามประเทศ (1 RM = ' + rate + ' ฿)', size: 'xxs', color: '#475569', weight: 'bold' }
+    ];
+
+    if (hasTHB) {
+      splitContents.push({
+        type: 'box',
+        layout: 'horizontal',
+        margin: 'xs',
+        contents: [
+          { type: 'text', text: '🇹🇭 ไทย (THB)', size: 'xs', color: '#334155', flex: 2 },
+          { type: 'text', text: 'จ่าย ' + formatMoneyAmount(summary.thbExpense, 'THB'), size: 'xs', weight: 'bold', color: '#0f172a', align: 'end', flex: 3 }
+        ]
+      });
+    }
+
+    splitContents.push({
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'xs',
+      contents: [
+        { type: 'text', text: '🇲🇾 มาเลย์ (RM)', size: 'xs', color: '#334155', flex: 2 },
+        { type: 'text', text: 'จ่าย ' + formatMoneyAmount(summary.myrExpense, 'MYR'), size: 'xs', weight: 'bold', color: '#d97706', align: 'end', flex: 3 }
+      ]
+    });
+
+    if (!hasTHB) {
+      splitContents.push({
+        type: 'text',
+        text: 'เทียบเท่าเงินบาท: ≈ ' + formatMoneyAmount(summary.expense, 'THB'),
+        size: 'xxs',
+        color: '#64748b',
+        align: 'end',
+        margin: 'xs'
+      });
+    }
+
+    bodyContents.push({
+      type: 'box',
+      layout: 'vertical',
+      margin: 'md',
+      backgroundColor: '#fffbeb',
+      cornerRadius: 'md',
+      paddingAll: '10px',
+      contents: splitContents
+    });
+  }
+
+  if (catBoxes.length > 0) {
+    bodyContents.push({
+      type: 'box',
+      layout: 'vertical',
+      margin: 'md',
+      contents: [
+        { type: 'text', text: 'หมวดหมู่ที่ใช้จ่ายสูงสุด:', size: 'xs', color: '#64748b', weight: 'bold', margin: 'xs' },
+        { type: 'box', layout: 'vertical', margin: 'xs', contents: catBoxes }
+      ]
+    });
+  } else {
+    bodyContents.push({
+      type: 'box',
+      layout: 'vertical',
+      margin: 'md',
+      contents: [
+        { type: 'text', text: 'ยังไม่มีรายการใช้จ่ายในช่วงเวลานี้', size: 'xs', color: '#94a3b8', align: 'center' }
       ]
     });
   }
 
   return {
     type: 'flex',
-    altText: '📊 สรุปยอดเงิน ' + periodLabel + ': รายจ่าย ' + summary.expense.toLocaleString('en-US') + ' ' + currency,
+    altText: '📊 สรุปยอดเงิน ' + periodLabel + ': รายจ่าย ' + mainExpenseText,
     contents: {
       type: 'bubble',
       size: 'mega',
@@ -279,81 +496,14 @@ function buildSummaryFlex(summary, config) {
         contents: [
           { type: 'text', text: 'AI PERSONAL FINANCE OS', color: '#10b981', size: 'xxs', weight: 'bold' },
           { type: 'text', text: '📊 สรุปภาพรวมการเงิน', color: '#ffffff', size: 'md', weight: 'bold', margin: 'xs' },
-          { type: 'text', text: periodLabel, color: '#94a3b8', size: 'xs', margin: 'xs' }
+          { type: 'text', text: periodLabel + ' • ' + (summary.count || 0) + ' รายการ', color: '#94a3b8', size: 'xs', margin: 'xs' }
         ]
       },
       body: {
         type: 'box',
         layout: 'vertical',
         paddingAll: '18px',
-        contents: [
-          {
-            type: 'box',
-            layout: 'horizontal',
-            contents: [
-              {
-                type: 'box',
-                layout: 'vertical',
-                backgroundColor: '#fef2f2',
-                cornerRadius: 'md',
-                paddingAll: '10px',
-                contents: [
-                  { type: 'text', text: 'รายจ่าย (Expense)', size: 'xxs', color: '#991b1b', weight: 'bold' },
-                  { type: 'text', text: summary.expense.toLocaleString('en-US') + ' ' + currency, size: 'sm', weight: 'bold', color: '#ef4444', margin: 'xs' }
-                ],
-                flex: 1
-              },
-              {
-                type: 'box',
-                layout: 'vertical',
-                backgroundColor: '#ecfdf5',
-                cornerRadius: 'md',
-                paddingAll: '10px',
-                margin: 'sm',
-                contents: [
-                  { type: 'text', text: 'รายรับ (Income)', size: 'xxs', color: '#065f46', weight: 'bold' },
-                  { type: 'text', text: summary.income.toLocaleString('en-US') + ' ' + currency, size: 'sm', weight: 'bold', color: '#10b981', margin: 'xs' }
-                ],
-                flex: 1
-              }
-            ]
-          },
-          {
-            type: 'box',
-            layout: 'horizontal',
-            margin: 'md',
-            backgroundColor: '#f8fafc',
-            cornerRadius: 'md',
-            paddingAll: '10px',
-            contents: [
-              { type: 'text', text: 'คงเหลือสุทธิ (Net Balance)', size: 'xs', color: '#475569', weight: 'bold' },
-              {
-                type: 'text',
-                text: (summary.balance >= 0 ? '+' : '') + summary.balance.toLocaleString('en-US') + ' ' + currency,
-                size: 'sm',
-                weight: 'bold',
-                color: summary.balance >= 0 ? '#10b981' : '#ef4444',
-                align: 'end'
-              }
-            ]
-          },
-          catBoxes.length > 0 ? {
-            type: 'box',
-            layout: 'vertical',
-            margin: 'md',
-            contents: [
-              { type: 'text', text: 'หมวดหมู่ที่มีการใช้จ่ายสูงสุด:', size: 'xs', color: '#64748b', weight: 'bold', margin: 'xs' },
-              { type: 'box', layout: 'vertical', margin: 'xs', contents: catBoxes }
-            ]
-          } : {
-            type: 'box',
-            layout: 'vertical',
-            margin: 'md',
-            contents: [
-              { type: 'text', text: 'ยังไม่มีรายการใช้จ่ายในหมวดหมู่นี้', size: 'xs', color: '#94a3b8', align: 'center' }
-            ]
-          }
-        ]
+        contents: bodyContents
       },
       footer: {
         type: 'box',

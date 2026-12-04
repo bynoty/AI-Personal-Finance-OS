@@ -30,6 +30,9 @@ function getAllTransactions() {
     const dateStr = String(row[1] || '').trim();
     const timeStr = String(row[2] || '').trim();
 
+    const rawCurrency = String(row[19] || '').trim();
+    const currency = rawCurrency ? normalizeCurrency(rawCurrency, 'THB') : 'THB';
+
     transactions.push({
       id: String(row[0] || '').trim(),
       date: dateStr,
@@ -49,7 +52,9 @@ function getAllTransactions() {
       total: parseFloat(String(row[15]).replace(/,/g, '')) || parseFloat(String(row[4]).replace(/,/g, '')) || 0,
       attachmentUrl: String(row[16] || '').trim(),
       source: String(row[17] || 'LINE').trim(),
-      createdAt: String(row[18] || '').trim()
+      createdAt: String(row[18] || '').trim(),
+      currency: currency,
+      currencyTagged: Boolean(rawCurrency)
     });
   }
 
@@ -57,9 +62,9 @@ function getAllTransactions() {
 }
 
 /**
- * Calculate financial summary for 'today' or 'month'
+ * Calculate multi-currency financial summary for 'today' or 'month'
  * @param {string} period - 'today' or 'month'
- * @returns {object} Summary data with income, expense, balance, and top categories
+ * @returns {object} Summary data with THB, MYR, and combined THB-equivalent totals
  */
 function getFinancialSummary(period) {
   const config = getConfig();
@@ -68,9 +73,16 @@ function getFinancialSummary(period) {
   const todayStr = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM-dd');
   const currentMonthStr = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM');
   const currency = config.CURRENCY || '฿';
+  const rate = config.MYR_TO_THB_RATE || 7.70;
 
-  let income = 0;
-  let expense = 0;
+  let thbIncome = 0;
+  let thbExpense = 0;
+  let thbCount = 0;
+
+  let myrIncome = 0;
+  let myrExpense = 0;
+  let myrCount = 0;
+
   let count = 0;
   const catMap = {};
 
@@ -83,26 +95,46 @@ function getFinancialSummary(period) {
     if (period === 'today') {
       match = (txDate === todayStr || txDate.indexOf(todayStr) === 0);
     } else {
-      // month
       match = (txDate.indexOf(currentMonthStr) === 0);
     }
 
     if (match) {
       count++;
       const amt = Number(tx.amount) || Number(tx.total) || 0;
-      if (tx.type === 'Income') {
-        income += amt;
+      const curr = normalizeCurrency(tx.currency, 'THB');
+      const amtTHB = curr === 'MYR' ? (amt * rate) : amt;
+
+      if (curr === 'MYR') {
+        myrCount++;
+        if (tx.type === 'Income') myrIncome += amt;
+        else myrExpense += amt;
       } else {
-        expense += amt;
+        thbCount++;
+        if (tx.type === 'Income') thbIncome += amt;
+        else thbExpense += amt;
+      }
+
+      if (tx.type !== 'Income') {
         const cat = tx.category || 'General';
-        catMap[cat] = (catMap[cat] || 0) + amt;
+        if (!catMap[cat]) catMap[cat] = { amountTHB: 0, thb: 0, myr: 0 };
+        catMap[cat].amountTHB += amtTHB;
+        if (curr === 'MYR') catMap[cat].myr += amt;
+        else catMap[cat].thb += amt;
       }
     }
   }
 
+  const totalIncomeTHB = thbIncome + (myrIncome * rate);
+  const totalExpenseTHB = thbExpense + (myrExpense * rate);
+
   const categories = [];
   for (const cat in catMap) {
-    categories.push({ name: cat, amount: catMap[cat] });
+    categories.push({
+      name: cat,
+      amount: Math.round(catMap[cat].amountTHB * 100) / 100,
+      thb: Math.round(catMap[cat].thb * 100) / 100,
+      myr: Math.round(catMap[cat].myr * 100) / 100
+    });
   }
   categories.sort(function(a, b) { return b.amount - a.amount; });
 
@@ -110,9 +142,18 @@ function getFinancialSummary(period) {
     period: period,
     dateStr: period === 'today' ? todayStr : currentMonthStr,
     currency: currency,
-    income: income,
-    expense: expense,
-    balance: income - expense,
+    rate: rate,
+    income: Math.round(totalIncomeTHB * 100) / 100,
+    expense: Math.round(totalExpenseTHB * 100) / 100,
+    balance: Math.round((totalIncomeTHB - totalExpenseTHB) * 100) / 100,
+    thbIncome: Math.round(thbIncome * 100) / 100,
+    thbExpense: Math.round(thbExpense * 100) / 100,
+    thbBalance: Math.round((thbIncome - thbExpense) * 100) / 100,
+    thbCount: thbCount,
+    myrIncome: Math.round(myrIncome * 100) / 100,
+    myrExpense: Math.round(myrExpense * 100) / 100,
+    myrBalance: Math.round((myrIncome - myrExpense) * 100) / 100,
+    myrCount: myrCount,
     count: count,
     categories: categories
   };

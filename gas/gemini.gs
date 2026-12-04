@@ -20,7 +20,8 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
     'Supports ALL types of documents: supermarket receipts, restaurant bills, e-pay vouchers, mobile reload / top-up slips (e.g. Celcom, Digi, Maxis, AIS, True, PromptPay, 99 Speedmart, FamilyMart), parking tickets, ATM slips, and bank transfer slips. ' +
     'On reload/top-up vouchers, look for labels like "Amount(RM)", "Amount", "Value", "Reload", or product price (e.g. "Celcom Xpax RM30" -> 30). ' +
     'Always extract the final monetary number as "total" (return numbers only, e.g. 30, 180.10, 65). ' +
-    'Extract: merchant (store or vendor name, e.g. 99 SPEEDMART, FamilyMart), branch, date (YYYY-MM-DD, use ' + today + ' if missing or year unclear), time (HH:MM), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total (number), category (Food & Drink/Transportation/Shopping/Utilities/Health/Education/Travel/Others), paymentMethod, wallet. Return valid JSON only without markdown formatting.';
+    'CRITICAL CURRENCY DETECTION: Determine "currency" strictly as "MYR" or "THB". Return "MYR" if the receipt shows RM, MYR, Ringgit, SST, Sdn Bhd, Malaysia, Selangor, Kuala Lumpur, Johor, Penang, 99 Speedmart, ZUS Coffee, Econsave, BHPetrol, Petronas, Celcom, Maxis, Digi, or Touch \'n Go. Return "THB" if the receipt shows ฿, THB, Baht, บาท, PromptPay, VAT Thailand, or Thai text. ' +
+    'Extract: merchant (store or vendor name, e.g. 99 SPEEDMART, FamilyMart), branch, date (YYYY-MM-DD, use ' + today + ' if missing or year unclear), time (HH:MM), currency ("THB" or "MYR"), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total (number), category (Food & Drink/Transportation/Shopping/Utilities/Health/Education/Travel/Others), paymentMethod, wallet. Return valid JSON only without markdown formatting.';
 
   const payload = {
     contents: [
@@ -104,7 +105,16 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
           parsed.category = autoCat.category;
         }
 
-        Logger.log('Receipt parsed successfully with model: ' + modelName + ' Merchant: ' + parsed.merchant + ' Total: ' + parsed.total);
+        // Normalize currency with fallback to merchant/branch context & user default mode
+        const cfg = getConfig();
+        const contextStr = [parsed.merchant, parsed.branch, parsed.paymentMethod, parsed.wallet].join(' ');
+        if (parsed.currency) {
+          parsed.currency = normalizeCurrency(parsed.currency, detectCurrencyFromContext(contextStr, cfg.DEFAULT_CURRENCY));
+        } else {
+          parsed.currency = detectCurrencyFromContext(contextStr, cfg.DEFAULT_CURRENCY);
+        }
+
+        Logger.log('Receipt parsed successfully with model: ' + modelName + ' Merchant: ' + parsed.merchant + ' Total: ' + parsed.total + ' ' + parsed.currency);
         return parsed;
       } else if (json.error) {
         Logger.log('Model ' + modelName + ' error: ' + json.error.message);
@@ -151,20 +161,42 @@ function parseTextLocalRules(text) {
   const rawParts = text.split(/[,;\n\uFF0C/|]+/).map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
   if (!rawParts.length) return null;
 
+  const cfg = getConfig();
+  const defaultCurrency = cfg.DEFAULT_CURRENCY || 'THB';
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
   const results = [];
 
   for (var i = 0; i < rawParts.length; i++) {
     const part = rawParts[i];
+    let cleanPart = part;
+    let explicitCurrency = null;
+
+    // Detect & strip explicit currency markers (e.g. "ZUS 13.8 RM", "RM30 เติมเงิน", "ข้าว 60 บาท", "฿55 กาแฟ")
+    if (/(?:^|\s)(?:rm|myr|ริงกิต)\s*(?=[+-]?\d)/i.test(cleanPart)) {
+      explicitCurrency = 'MYR';
+      cleanPart = cleanPart.replace(/(^|\s)(?:rm|myr|ริงกิต)\s*(?=[+-]?\d)/i, '$1');
+    } else if (/(?:\d)\s*(?:rm|myr|ริงกิต)\s*$/i.test(cleanPart)) {
+      explicitCurrency = 'MYR';
+      cleanPart = cleanPart.replace(/\s*(?:rm|myr|ริงกิต)\s*$/i, '');
+    } else if (/(?:^|\s)(?:thb|฿)\s*(?=[+-]?\d)/i.test(cleanPart)) {
+      explicitCurrency = 'THB';
+      cleanPart = cleanPart.replace(/(^|\s)(?:thb|฿)\s*(?=[+-]?\d)/i, '$1');
+    } else if (/(?:\d)\s*(?:thb|บาท|บ\.|฿)\s*$/i.test(cleanPart)) {
+      explicitCurrency = 'THB';
+      cleanPart = cleanPart.replace(/\s*(?:thb|บาท|บ\.|฿)\s*$/i, '');
+    }
+
+    cleanPart = cleanPart.trim();
+
     let merchant = '';
     let amount = 0;
     let explicitType = null;
 
     // Pattern 1: "[Name] [Amount]" e.g. "กาแฟ 65", "Taxi 150", "เติมเงิน 30", "Econsave 180.10", "+เงินเดือน 50000"
-    var match1 = part.match(/^([^\d]+?)\s*[:=-]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:บาท|บ\.|b|฿)?$/i);
+    var match1 = cleanPart.match(/^([^\d]+?)\s*[:=-]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:b)?$/i);
 
     // Pattern 2: "[Amount] [Name]" e.g. "65 กาแฟ", "150 taxi", "+50000 เงินเดือน"
-    var match2 = part.match(/^([+-]?[\d,]+(?:\.\d+)?)\s*(?:บาท|บ\.|b|฿)?\s*[:=-]?\s*([^\d]+?)$/i);
+    var match2 = cleanPart.match(/^([+-]?[\d,]+(?:\.\d+)?)\s*(?:b)?\s*[:=-]?\s*([^\d]+?)$/i);
 
     if (match1) {
       merchant = match1[1].trim();
@@ -188,17 +220,19 @@ function parseTextLocalRules(text) {
     }
 
     const catInfo = categorizeByKeywords(merchant, explicitType);
+    const resolvedCurrency = explicitCurrency || defaultCurrency;
 
     results.push({
       type: catInfo.type,
       amount: amount,
       merchant: merchant,
       category: catInfo.category,
-      wallet: catInfo.wallet || 'PromptPay',
-      paymentMethod: catInfo.paymentMethod || 'PromptPay',
+      wallet: catInfo.wallet || (resolvedCurrency === 'MYR' ? 'Cash' : 'PromptPay'),
+      paymentMethod: catInfo.paymentMethod || (resolvedCurrency === 'MYR' ? 'Cash' : 'PromptPay'),
       date: today,
       description: part,
-      source: 'GAS-Rule'
+      source: 'GAS-Rule',
+      currency: resolvedCurrency
     });
   }
 
@@ -315,8 +349,10 @@ function categorizeByKeywords(name, explicitType) {
 
 function parseQuickEntryWithGemini(text, apiKey) {
   const modelsToTry = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+  const cfg = getConfig();
+  const defaultCurr = cfg.DEFAULT_CURRENCY || 'THB';
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  const prompt = 'Current Date: ' + today + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), merchant, category, wallet, paymentMethod, date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
+  const prompt = 'Current Date: ' + today + '. Default Currency: ' + defaultCurr + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), currency ("MYR" if RM/MYR/Ringgit/ริงกิต is mentioned, "THB" if ฿/THB/Baht/บาท is mentioned, otherwise "' + defaultCurr + '"), merchant, category, wallet, paymentMethod, date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
@@ -341,7 +377,13 @@ function parseQuickEntryWithGemini(text, apiKey) {
       if (json.candidates && json.candidates[0].content && json.candidates[0].content.parts && json.candidates[0].content.parts[0].text) {
         const respText = json.candidates[0].content.parts[0].text;
         const cleanJson = respText.replace(/```json/gi, '').replace(/```/gi, '').trim();
-        return JSON.parse(cleanJson);
+        const arr = JSON.parse(cleanJson);
+        if (Array.isArray(arr)) {
+          for (var i = 0; i < arr.length; i++) {
+            arr[i].currency = normalizeCurrency(arr[i].currency, defaultCurr);
+          }
+        }
+        return arr;
       }
     } catch (err) {
       Logger.log('parseQuickEntryWithGemini error with ' + modelName + ': ' + err.toString());

@@ -22,7 +22,7 @@ function handleLineEvent(event) {
       if (receiptData && receiptData.total) {
         const isDup = isDuplicateReceipt(receiptData.merchant, receiptData.date, receiptData.time, receiptData.total);
         if (isDup) {
-          replyLineMessage(replyToken, '⚠️ Duplicate receipt detected! Transaction already recorded for ' + receiptData.merchant + ' (' + receiptData.total + ' ' + config.CURRENCY + ')');
+          replyLineMessage(replyToken, '⚠️ ตรวจพบใบเสร็จซ้ำ! รายการนี้ถูกบันทึกไปแล้ว: ' + receiptData.merchant + ' (' + formatMoneyAmount(receiptData.total, receiptData.currency) + ')');
           return;
         }
 
@@ -36,7 +36,7 @@ function handleLineEvent(event) {
           var replyMsg = '✅ Receipt Recorded!\n' +
             '🏪 Merchant: ' + (receiptData.merchant || 'N/A') + '\n' +
             '📅 Date: ' + (receiptData.date || 'Today') + '\n' +
-            '💰 Total: ' + (receiptData.total || 0) + ' ' + config.CURRENCY + '\n' +
+            '💰 Total: ' + formatMoneyAmount(receiptData.total || 0, receiptData.currency) + '\n' +
             '🏷️ Category: ' + (receiptData.category || 'Food');
           
           if (receiptData.items && receiptData.items.length) {
@@ -46,12 +46,64 @@ function handleLineEvent(event) {
           replyLineMessage(replyToken, replyMsg);
         }
       } else {
-        replyLineMessage(replyToken, '❌ อ่านยอดเงินในสลิปภาพนี้ไม่ชัดเจน\n💡 แนะนำ: ถ่ายภาพให้เห็นตัวเลขยอดเงินชัดเจน หรือพิมพ์บันทึกง่ายๆ เช่น "FamilyMart 30" ครับ');
+        replyLineMessage(replyToken, '❌ อ่านยอดเงินในสลิปภาพนี้ไม่ชัดเจน\n💡 แนะนำ: ถ่ายภาพให้เห็นตัวเลขยอดเงินชัดเจน หรือพิมพ์บันทึกง่ายๆ เช่น "FamilyMart 30 RM" ครับ');
       }
 
     } else if (msgType === 'text') {
       const text = event.message.text.trim();
       const lower = text.toLowerCase();
+
+      // Command 0: Currency Mode Switch & Exchange Rate ('mode rm', 'mode thb', 'rate 7.70')
+      const isModeMYR = [
+        'mode rm', 'mode myr', 'โหมด rm', 'โหมด myr', 'โหมดมาเลย์', 'rm mode', 'myr mode', 'ใช้ rm', 'เปลี่ยนเป็น rm'
+      ].indexOf(lower) !== -1;
+
+      const isModeTHB = [
+        'mode thb', 'mode baht', 'โหมด thb', 'โหมดไทย', 'โหมดบาท', 'thb mode', 'ใช้ thb', 'เปลี่ยนเป็น thb', 'เปลี่ยนเป็นบาท'
+      ].indexOf(lower) !== -1;
+
+      if (isModeMYR || isModeTHB) {
+        const targetCurr = isModeMYR ? 'MYR' : 'THB';
+        setDefaultCurrencyMode(targetCurr);
+        const flagLabel = targetCurr === 'MYR' ? '🇲🇾 มาเลเซีย (RM / MYR)' : '🇹🇭 ไทย (฿ / THB)';
+        const sampleText = targetCurr === 'MYR' ? 'เช่น "กาแฟ 12" จะบันทึกเป็น RM 12.00' : 'เช่น "กาแฟ 65" จะบันทึกเป็น ฿65.00';
+        replyLineMessage(
+          replyToken,
+          '💱 เปลี่ยนโหมดสกุลเงินหลักเรียบร้อยแล้ว!\n\n' +
+          '📍 โหมดปัจจุบัน: ' + flagLabel + '\n' +
+          '💡 ' + sampleText + '\n' +
+          '✨ หากต้องการระบุสกุลอื่นเป็นครั้งคราว พิมพ์ต่อท้ายได้เลย เช่น "ZUS 13.8 RM" หรือ "ข้าว 60 บาท"\n' +
+          '📈 เรทปัจจุบัน: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿ (แก้ได้โดยพิมพ์ "rate 7.75")'
+        );
+        return;
+      }
+
+      const rateMatch = lower.match(/^(?:rate|เรท|อัตราแลกเปลี่ยน)\s*[:=]?\s*([\d.]+)$/);
+      if (rateMatch) {
+        const newRate = parseFloat(rateMatch[1]);
+        const rRes = setExchangeRateWeb(newRate);
+        if (rRes.success) {
+          replyLineMessage(replyToken, '💱 อัปเดตอัตราแลกเปลี่ยนเรียบร้อยแล้ว!\n✅ 1 RM = ' + rRes.rate + ' ฿\n(ใช้คำนวณยอดรวมทั้งบน LINE และ Live Dashboard)');
+        } else {
+          replyLineMessage(replyToken, '❌ ' + rRes.error);
+        }
+        return;
+      }
+
+      if (['mode', 'โหมด', 'สกุลเงิน', 'currency', 'rate', 'เรท'].indexOf(lower) !== -1) {
+        const currFlag = config.DEFAULT_CURRENCY === 'MYR' ? '🇲🇾 RM (MYR)' : '🇹🇭 บาท (THB)';
+        replyLineMessage(
+          replyToken,
+          '💱 ตั้งค่าสกุลเงินปัจจุบัน\n\n' +
+          '• โหมดเริ่มต้น: ' + currFlag + '\n' +
+          '• อัตราแลกเปลี่ยน: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿\n\n' +
+          '📌 คำสั่งเปลี่ยนค่า:\n' +
+          '• พิมพ์ "mode rm" เพื่อสลับเป็นโหมดมาเลย์\n' +
+          '• พิมพ์ "mode thb" เพื่อสลับเป็นโหมดไทย\n' +
+          '• พิมพ์ "rate 7.75" เพื่อปรับอัตราแลกเปลี่ยน'
+        );
+        return;
+      }
 
       // Command 1: Financial Summary ('สรุปวันนี้', 'วันนี้', 'today', 'สรุปเดือนนี้', 'เดือนนี้', 'month', 'สรุป')
       const isSummaryToday = [
@@ -104,14 +156,17 @@ function handleLineEvent(event) {
 
       // Command 3: Help & Greetings (Prevents recording 0 amount into sheet)
       if (['help', 'วิธีใช้', 'เมนู', 'menu', 'คำสั่ง', 'ทดสอบ', 'test', 'สวัสดี', 'hello', 'hi'].indexOf(lower) !== -1) {
-        const helpMsg = '👋 สวัสดีครับ! ผมคือ AI บอทผู้ช่วยบันทึกการเงินของคุณ\n\n' +
+        const currFlag = config.DEFAULT_CURRENCY === 'MYR' ? '🇲🇾 RM' : '🇹🇭 THB';
+        const helpMsg = '👋 สวัสดีครับ! ผมคือ AI บอทผู้ช่วยบันทึกการเงิน 2 ประเทศ (🇹🇭/🇲🇾)\n' +
+          'โหมดปัจจุบัน: ' + currFlag + ' | เรท: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿\n\n' +
           '📌 คำสั่งที่ใช้งานได้:\n' +
-          '1. บันทึกรายจ่าย: "กาแฟ 65" หรือ "Taxi 150"\n' +
-          '2. บันทึกหลายรายการ: "เติมเงิน 30, ข้าว 60"\n' +
-          '3. บันทึกรายรับ: "+เงินเดือน 50000" หรือ "ขายของ 1200"\n' +
-          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย ระบบจะบันทึกให้อัตโนมัติ\n' +
-          '5. ดูสรุปยอดเงิน: พิมพ์ "สรุปวันนี้" หรือ "สรุปเดือนนี้"\n' +
-          '6. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
+          '1. บันทึกรายจ่าย: "กาแฟ 65" หรือระบุสกุล "ZUS 13.8 RM"\n' +
+          '2. บันทึกหลายรายการ: "เติมเงิน 30 RM, ข้าว 60 บาท"\n' +
+          '3. บันทึกรายรับ: "+เงินเดือน 50000" หรือ "+โบนัส 1500 RM"\n' +
+          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย AI แยก RM/THB ให้อัตโนมัติ\n' +
+          '5. สลับโหมดประเทศ: พิมพ์ "mode rm" / "mode thb" / "rate 7.75"\n' +
+          '6. ดูสรุปยอดเงิน: พิมพ์ "สรุปวันนี้" หรือ "สรุปเดือนนี้"\n' +
+          '7. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
         replyLineMessage(replyToken, helpMsg);
         return;
       }
@@ -141,6 +196,7 @@ function handleLineEvent(event) {
           if (!item.description) {
             item.description = item.merchant;
           }
+          item.currency = normalizeCurrency(item.currency, config.DEFAULT_CURRENCY);
           saveTransactionToSheet(item);
         }
 
@@ -151,7 +207,7 @@ function handleLineEvent(event) {
           var replyText = '✅ Recorded ' + validItems.length + ' transaction(s):\n';
           for (var j = 0; j < validItems.length; j++) {
             var it = validItems[j];
-            replyText += '• ' + it.merchant + ' (' + (it.category || 'General') + '): ' + it.amount + ' ' + config.CURRENCY + '\n';
+            replyText += '• ' + it.merchant + ' (' + (it.category || 'General') + '): ' + formatMoneyAmount(it.amount, it.currency) + '\n';
           }
           replyLineMessage(replyToken, replyText);
         }

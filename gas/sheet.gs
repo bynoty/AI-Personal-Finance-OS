@@ -9,8 +9,14 @@ function ensureSheetsStructure(ss) {
     txSheet.appendRow([
       'ID', 'Date', 'Time', 'Type', 'Amount', 'Merchant', 'Branch', 
       'Category', 'Wallet', 'Payment Method', 'Description', 'Remark', 
-      'Subtotal', 'Discount', 'VAT', 'Total', 'Attachment URL', 'Source', 'Created At'
+      'Subtotal', 'Discount', 'VAT', 'Total', 'Attachment URL', 'Source', 'Created At', 'Currency'
     ]);
+  } else {
+    // Ensure backwards-compatible Column 20 (T) Currency header exists
+    const col20Header = String(txSheet.getRange(1, 20).getValue() || '').trim();
+    if (!col20Header) {
+      txSheet.getRange(1, 20).setValue('Currency');
+    }
   }
 
   let itemSheet = ss.getSheetByName('ReceiptItems');
@@ -23,7 +29,10 @@ function ensureSheetsStructure(ss) {
 }
 
 function saveTransactionToSheet(data) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const config = getConfig();
+  let ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
   ensureSheetsStructure(ss);
   const txSheet = ss.getSheetByName('Transactions');
 
@@ -31,6 +40,7 @@ function saveTransactionToSheet(data) {
   const dateStr = (data.date && data.date !== 'null') ? data.date : Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
   const timeStr = (data.time && data.time !== 'null') ? data.time : Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HH:mm');
   const now = new Date().toISOString();
+  const currency = normalizeCurrency(data.currency, config.DEFAULT_CURRENCY);
 
   txSheet.appendRow([
     txId,
@@ -51,7 +61,8 @@ function saveTransactionToSheet(data) {
     data.total || data.amount || 0,
     data.attachmentUrl || '',
     data.source || 'OCR',
-    now
+    now,
+    currency
   ]);
 
   if (data.items && data.items.length) {
@@ -137,6 +148,10 @@ function updateTransactionWeb(id, data) {
     if (data.description) sheet.getRange(rowIndex, 11).setValue(data.description);
     if (data.remark !== undefined) sheet.getRange(rowIndex, 12).setValue(data.remark);
     if (!isNaN(amt)) sheet.getRange(rowIndex, 16).setValue(amt);
+    if (data.currency) {
+      ensureSheetsStructure(ss);
+      sheet.getRange(rowIndex, 20).setValue(normalizeCurrency(data.currency, 'THB'));
+    }
 
     return { success: true };
   } catch (err) {
@@ -310,4 +325,133 @@ function reorderTransactionsWeb(orderedIds) {
     Logger.log('reorderTransactionsWeb error: ' + err.toString());
     return { success: false, error: err.message || err.toString() };
   }
+}
+
+/**
+ * Quick 1-click currency toggle for a single transaction from Dashboard
+ */
+function updateTransactionCurrencyWeb(id, currency) {
+  try {
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('Transactions');
+    if (!sheet) throw new Error('Transactions sheet not found');
+
+    const rows = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === String(id).trim()) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+    if (rowIndex === -1) throw new Error('Transaction ID not found: ' + id);
+
+    const normalized = normalizeCurrency(currency, 'THB');
+    sheet.getRange(rowIndex, 20).setValue(normalized);
+    SpreadsheetApp.flush();
+    return { success: true, currency: normalized };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+/**
+ * Auto-tag blank Currency cells (Column 20) for historical rows based on merchant/text cues
+ */
+function autoTagCurrenciesWeb() {
+  try {
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('Transactions');
+    if (!sheet) throw new Error('Transactions sheet not found');
+
+    const lastRow = sheet.getLastRow();
+    if (lastRow <= 1) return { success: true, updatedCount: 0, myrCount: 0, thbCount: 0 };
+
+    const numRows = lastRow - 1;
+    const rows = sheet.getRange(2, 1, numRows, 20).getValues();
+    const currCol = [];
+    let updatedCount = 0;
+    let myrCount = 0;
+    let thbCount = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const existing = String(rows[i][19] || '').trim();
+      if (existing) {
+        const norm = normalizeCurrency(existing, 'THB');
+        currCol.push([norm]);
+        if (norm === 'MYR') myrCount++; else thbCount++;
+      } else {
+        const combined = [rows[i][5], rows[i][6], rows[i][8], rows[i][9], rows[i][10], rows[i][11]].join(' ');
+        const detected = detectCurrencyFromContext(combined, 'THB');
+        currCol.push([detected]);
+        updatedCount++;
+        if (detected === 'MYR') myrCount++; else thbCount++;
+      }
+    }
+
+    sheet.getRange(2, 20, numRows, 1).setValues(currCol);
+    SpreadsheetApp.flush();
+    return { success: true, updatedCount: updatedCount, myrCount: myrCount, thbCount: thbCount };
+  } catch (err) {
+    Logger.log('autoTagCurrenciesWeb error: ' + err.toString());
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+/**
+ * Heuristic currency detector for Malaysia (MYR) vs Thailand (THB)
+ */
+function detectCurrencyFromContext(text, fallback) {
+  const raw = String(text || '');
+  const lower = raw.toLowerCase();
+
+  // Strong Thai indicators
+  const hasThaiScript = /[\u0E00-\u0E7F]/.test(raw);
+  const thaiKeywords = ['บาท', '฿', 'thb', 'promptpay', 'make by kbank', 'kbank', 'scb', 'bbl', 'ktb', 'cafe amazon', 'อเมซอน', 'ปตท', 'ptt', 'บางจาก', 'เซเว่น', 'โลตัส', 'บิ๊กซี', 'แม็คโคร'];
+  // Strong Malaysia indicators
+  const myrKeywords = [
+    'rm', 'myr', 'ringgit', 'sdn bhd', 'sdn. bhd', 'malaysia', 'selangor', 'kuala lumpur', 'shah alam', 'johor', 'penang', 'petaling',
+    'zus coffee', 'zus', 'econsave', 'bhpetrol', 'bhp petrol', 'secret recipe', '99 speedmart', 'speedmart',
+    'petronas', 'celcom', 'xpax', 'maxis', 'digi', 'umobile', 'mydin', 'kk super', 'touch \'n go', 'touch n go', 'tng',
+    'costa coffee', 'familymart', 'shell', 'aeon', 'jaya grocer', 'lotus\'s', 'mynews', 'oldtown', 'oriental kopi', 'tealive'
+  ];
+
+  // Check explicit currency words first
+  if (/(?:^|\s|\()(?:rm|myr)(?:\s|\d|\)|$)/i.test(raw) || lower.indexOf('ringgit') !== -1 || lower.indexOf('ริงกิต') !== -1) {
+    return 'MYR';
+  }
+  if (raw.indexOf('฿') !== -1 || /(?:^|\s|\()thb(?:\s|\d|\)|$)/i.test(raw) || lower.indexOf('บาท') !== -1) {
+    return 'THB';
+  }
+
+  for (let i = 0; i < myrKeywords.length; i++) {
+    const kw = myrKeywords[i];
+    if (kw === 'rm') continue; // already checked with word boundary above
+    if (lower.indexOf(kw) !== -1) {
+      // If Thai script is present alongside generic word like 'shell', prefer THB unless clearly Malaysian brand
+      if (hasThaiScript && (kw === 'shell' || kw === 'familymart')) {
+        return 'THB';
+      }
+      return 'MYR';
+    }
+  }
+
+  if (hasThaiScript) return 'THB';
+  for (let i = 0; i < thaiKeywords.length; i++) {
+    if (lower.indexOf(thaiKeywords[i]) !== -1) return 'THB';
+  }
+
+  return normalizeCurrency(fallback, 'THB');
 }
