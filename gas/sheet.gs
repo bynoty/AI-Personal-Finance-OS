@@ -232,3 +232,82 @@ function processWebSlipUpload(base64Data, mimeType) {
     return { success: false, error: err.message || err.toString() };
   }
 }
+
+/**
+ * Reorder rows in the Transactions sheet to match dashboard order.
+ * @param {string[]} orderedIds - Transaction IDs in dashboard display order (top-to-bottom)
+ */
+function reorderTransactionsWeb(orderedIds) {
+  try {
+    if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+      return { success: false, error: 'ไม่พบข้อมูลลำดับรายการ' };
+    }
+
+    const config = getConfig();
+    let ss = null;
+    try {
+      ss = SpreadsheetApp.getActiveSpreadsheet();
+    } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) {
+      ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    }
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    const sheet = ss.getSheetByName('Transactions');
+    if (!sheet) throw new Error('Transactions sheet not found');
+
+    const lastRow = sheet.getLastRow();
+    const lastCol = sheet.getLastColumn();
+    if (lastRow <= 2) return { success: true, count: Math.max(0, lastRow - 1) };
+
+    const dataRange = sheet.getRange(2, 1, lastRow - 1, lastCol);
+    const rows = dataRange.getValues();
+
+    const rowBuckets = {};
+    const rowsWithoutId = [];
+    for (let i = 0; i < rows.length; i++) {
+      const id = String(rows[i][0] || '').trim();
+      if (id) {
+        if (!rowBuckets[id]) rowBuckets[id] = [];
+        rowBuckets[id].push(rows[i]);
+      } else {
+        rowsWithoutId.push(rows[i]);
+      }
+    }
+
+    // Dashboard displays rows in reverse order of Sheet (bottom row = top of dashboard)
+    const sheetOrderedIds = orderedIds.slice().reverse();
+    const reorderedRows = [];
+
+    for (let i = 0; i < sheetOrderedIds.length; i++) {
+      const id = String(sheetOrderedIds[i] || '').trim();
+      if (id && rowBuckets[id] && rowBuckets[id].length > 0) {
+        reorderedRows.push(rowBuckets[id].shift());
+      }
+    }
+
+    // Keep any remaining rows (e.g. concurrently added via LINE) safely at the end
+    for (let i = 0; i < rows.length; i++) {
+      const id = String(rows[i][0] || '').trim();
+      if (id && rowBuckets[id] && rowBuckets[id].length > 0) {
+        while (rowBuckets[id].length > 0) {
+          reorderedRows.push(rowBuckets[id].shift());
+        }
+      }
+    }
+    for (let i = 0; i < rowsWithoutId.length; i++) {
+      reorderedRows.push(rowsWithoutId[i]);
+    }
+
+    if (reorderedRows.length !== rows.length) {
+      throw new Error('Row count mismatch during reorder (' + reorderedRows.length + ' vs ' + rows.length + ')');
+    }
+
+    dataRange.setValues(reorderedRows);
+    SpreadsheetApp.flush();
+    return { success: true, count: reorderedRows.length };
+  } catch (err) {
+    Logger.log('reorderTransactionsWeb error: ' + err.toString());
+    return { success: false, error: err.message || err.toString() };
+  }
+}
