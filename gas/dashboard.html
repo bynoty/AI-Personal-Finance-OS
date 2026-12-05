@@ -1470,7 +1470,8 @@
       document.getElementById('formMerchant').value = item.merchant || item.description || '';
       document.getElementById('formRemark').value = item.remark || '';
       document.getElementById('formDate').value = item.date || new Date().toISOString().split('T')[0];
-      document.getElementById('formTime').value = item.time || '12:00';
+      const tParts = String(item.time || '12:00').split(':');
+      document.getElementById('formTime').value = String(tParts[0] || '12').padStart(2, '0') + ':' + String(tParts[1] || '00').padStart(2, '0');
       document.getElementById('formWallet').value = item.wallet || 'PromptPay';
 
       setFormType(item.type || 'Expense');

@@ -28,10 +28,31 @@ function ensureSheetsStructure(ss) {
   }
 }
 
+function normalizeTimeString(t) {
+  const s = String(t || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return s;
+  return String(m[1]).padStart(2, '0') + ':' + m[2];
+}
+
 function setPlainTextCell(sheet, rowIndex, colIndex, value) {
   const cell = sheet.getRange(rowIndex, colIndex);
   cell.setNumberFormat('@');
   cell.setValue(String(value === undefined || value === null ? '' : value));
+}
+
+function applyTextColumnFormats(sheet, startRow, numRows, lastCol) {
+  if (numRows <= 0) return;
+  // Format Date, Time, ID, Type (cols 1-4), Merchant..Remark (cols 6-12), URL..Currency (cols 17-20) as Plain Text '@'
+  // Keep numeric columns (5=Amount, 13=Subtotal, 14=Discount, 15=VAT, 16=Total) numeric
+  sheet.getRange(startRow, 1, numRows, Math.min(4, lastCol)).setNumberFormat('@');
+  if (lastCol >= 6) {
+    sheet.getRange(startRow, 6, numRows, Math.min(7, lastCol - 5)).setNumberFormat('@');
+  }
+  if (lastCol >= 17) {
+    sheet.getRange(startRow, 17, numRows, Math.min(4, lastCol - 16)).setNumberFormat('@');
+  }
 }
 
 function saveTransactionToSheet(data) {
@@ -43,8 +64,9 @@ function saveTransactionToSheet(data) {
   const txSheet = ss.getSheetByName('Transactions');
 
   const txId = 'tx-' + new Date().getTime();
-  const dateStr = (data.date && data.date !== 'null') ? data.date : Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  const timeStr = (data.time && data.time !== 'null') ? data.time : Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HH:mm');
+  const dateStr = (data.date && data.date !== 'null') ? String(data.date).trim() : Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  const rawTime = (data.time && data.time !== 'null') ? String(data.time).trim() : Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HH:mm');
+  const timeStr = normalizeTimeString(rawTime);
   const now = new Date().toISOString();
   const currency = normalizeCurrency(data.currency, config.DEFAULT_CURRENCY);
 
@@ -53,7 +75,7 @@ function saveTransactionToSheet(data) {
     dateStr,
     timeStr,
     data.type || 'Expense',
-    data.amount || data.total || 0,
+    Number(data.amount || data.total || 0) || 0,
     String(data.merchant || data.description || 'General'),
     String(data.branch || ''),
     data.category || 'Others',
@@ -61,20 +83,20 @@ function saveTransactionToSheet(data) {
     data.paymentMethod || 'Cash',
     String(data.description || data.merchant || ''),
     String(data.remark || ''),
-    data.subtotal || 0,
-    data.discount || 0,
-    data.vat || 0,
-    data.total || data.amount || 0,
+    Number(data.subtotal || 0) || 0,
+    Number(data.discount || 0) || 0,
+    Number(data.vat || 0) || 0,
+    Number(data.total || data.amount || 0) || 0,
     data.attachmentUrl || '',
     data.source || 'OCR',
     now,
     currency
   ];
 
-  // Format text columns as Plain Text ('@') BEFORE writing so values like "7-11" never auto-convert to dates
+  // Format Date, Time, and Text columns as Plain Text ('@') BEFORE writing
+  // Prevents timezone date shifts (e.g. 2026-12-05 -> 2026-12-02) and auto-date conversion of "7-11"
   const nextRow = txSheet.getLastRow() + 1;
-  txSheet.getRange(nextRow, 6, 1, 2).setNumberFormat('@');
-  txSheet.getRange(nextRow, 11, 1, 2).setNumberFormat('@');
+  applyTextColumnFormats(txSheet, nextRow, 1, rowValues.length);
   txSheet.getRange(nextRow, 1, 1, rowValues.length).setValues([rowValues]);
 
   if (data.items && data.items.length) {
@@ -82,8 +104,7 @@ function saveTransactionToSheet(data) {
     for (var i = 0; i < data.items.length; i++) {
       var item = data.items[i];
       var nextItemRow = itemSheet.getLastRow() + 1;
-      itemSheet.getRange(nextItemRow, 2).setNumberFormat('@');
-      itemSheet.getRange(nextItemRow, 4).setNumberFormat('@');
+      itemSheet.getRange(nextItemRow, 2, 1, 3).setNumberFormat('@');
       itemSheet.getRange(nextItemRow, 1, 1, 7).setValues([[
         txId,
         String(data.merchant || ''),
@@ -100,18 +121,23 @@ function saveTransactionToSheet(data) {
 }
 
 function isDuplicateReceipt(merchant, date, time, total) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const config = getConfig();
+  let ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+  if (!ss) return false;
+
   const txSheet = ss.getSheetByName('Transactions');
   if (!txSheet) return false;
 
-  const rows = txSheet.getDataRange().getValues();
+  const rows = txSheet.getDataRange().getDisplayValues();
   if (rows.length <= 1) return false;
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     const rowMerchant = String(row[5]).trim().toLowerCase();
     const rowDate = String(row[1]).trim();
-    const rowTotal = parseFloat(row[15]) || parseFloat(row[4]) || 0;
+    const rowTotal = parseFloat(String(row[15]).replace(/,/g, '')) || parseFloat(String(row[4]).replace(/,/g, '')) || 0;
 
     if (
       rowMerchant === String(merchant).trim().toLowerCase() &&
@@ -157,8 +183,8 @@ function updateTransactionWeb(id, data) {
     if (rowIndex === -1) throw new Error('Transaction ID not found: ' + id);
 
     const amt = parseFloat(data.amount) || 0;
-    if (data.date) sheet.getRange(rowIndex, 2).setValue(data.date);
-    if (data.time) sheet.getRange(rowIndex, 3).setValue(data.time);
+    if (data.date) setPlainTextCell(sheet, rowIndex, 2, String(data.date).trim());
+    if (data.time) setPlainTextCell(sheet, rowIndex, 3, normalizeTimeString(data.time));
     if (data.type) sheet.getRange(rowIndex, 4).setValue(data.type);
     if (!isNaN(amt)) sheet.getRange(rowIndex, 5).setValue(amt);
     if (data.merchant) setPlainTextCell(sheet, rowIndex, 6, data.merchant);
@@ -296,7 +322,28 @@ function reorderTransactionsWeb(orderedIds) {
     if (lastRow <= 2) return { success: true, count: Math.max(0, lastRow - 1) };
 
     const dataRange = sheet.getRange(2, 1, lastRow - 1, lastCol);
-    const rows = dataRange.getValues();
+    // CRITICAL: Use getDisplayValues() for Date, Time, and Text columns to COMPLETELY prevent
+    // Google Apps Script timezone date shifts (e.g. 2026-12-05 shifting to 2026-12-02 on reorder)!
+    const rawRows = dataRange.getValues();
+    const displayRows = dataRange.getDisplayValues();
+    const numericColSet = { 4: true, 12: true, 13: true, 14: true, 15: true };
+
+    const rows = [];
+    for (let i = 0; i < displayRows.length; i++) {
+      const cleanRow = [];
+      for (let c = 0; c < lastCol; c++) {
+        if (numericColSet[c]) {
+          const rawVal = rawRows[i][c];
+          const numVal = typeof rawVal === 'number' ? rawVal : parseFloat(String(displayRows[i][c] || '').replace(/,/g, ''));
+          cleanRow.push(isNaN(numVal) ? 0 : numVal);
+        } else if (c === 2) {
+          cleanRow.push(normalizeTimeString(displayRows[i][c]));
+        } else {
+          cleanRow.push(String(displayRows[i][c] || ''));
+        }
+      }
+      rows.push(cleanRow);
+    }
 
     const rowBuckets = {};
     const rowsWithoutId = [];
@@ -338,9 +385,8 @@ function reorderTransactionsWeb(orderedIds) {
       throw new Error('Row count mismatch during reorder (' + reorderedRows.length + ' vs ' + rows.length + ')');
     }
 
-    // Ensure text columns stay Plain Text ('@') so strings like "7-11" stay text after reorder
-    sheet.getRange(2, 6, reorderedRows.length, 2).setNumberFormat('@');
-    sheet.getRange(2, 11, reorderedRows.length, 2).setNumberFormat('@');
+    // Lock Date, Time, and Text columns as Plain Text ('@') BEFORE writing back
+    applyTextColumnFormats(sheet, 2, reorderedRows.length, lastCol);
     dataRange.setValues(reorderedRows);
     SpreadsheetApp.flush();
     return { success: true, count: reorderedRows.length };
