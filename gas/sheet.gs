@@ -28,6 +28,12 @@ function ensureSheetsStructure(ss) {
   }
 }
 
+function setPlainTextCell(sheet, rowIndex, colIndex, value) {
+  const cell = sheet.getRange(rowIndex, colIndex);
+  cell.setNumberFormat('@');
+  cell.setValue(String(value === undefined || value === null ? '' : value));
+}
+
 function saveTransactionToSheet(data) {
   const config = getConfig();
   let ss = null;
@@ -42,19 +48,19 @@ function saveTransactionToSheet(data) {
   const now = new Date().toISOString();
   const currency = normalizeCurrency(data.currency, config.DEFAULT_CURRENCY);
 
-  txSheet.appendRow([
+  const rowValues = [
     txId,
     dateStr,
     timeStr,
     data.type || 'Expense',
     data.amount || data.total || 0,
-    data.merchant || data.description || 'General',
-    data.branch || '',
+    String(data.merchant || data.description || 'General'),
+    String(data.branch || ''),
     data.category || 'Others',
     data.wallet || 'Cash',
     data.paymentMethod || 'Cash',
-    data.description || data.merchant || '',
-    data.remark || '',
+    String(data.description || data.merchant || ''),
+    String(data.remark || ''),
     data.subtotal || 0,
     data.discount || 0,
     data.vat || 0,
@@ -63,21 +69,30 @@ function saveTransactionToSheet(data) {
     data.source || 'OCR',
     now,
     currency
-  ]);
+  ];
+
+  // Format text columns as Plain Text ('@') BEFORE writing so values like "7-11" never auto-convert to dates
+  const nextRow = txSheet.getLastRow() + 1;
+  txSheet.getRange(nextRow, 6, 1, 2).setNumberFormat('@');
+  txSheet.getRange(nextRow, 11, 1, 2).setNumberFormat('@');
+  txSheet.getRange(nextRow, 1, 1, rowValues.length).setValues([rowValues]);
 
   if (data.items && data.items.length) {
     const itemSheet = ss.getSheetByName('ReceiptItems');
     for (var i = 0; i < data.items.length; i++) {
       var item = data.items[i];
-      itemSheet.appendRow([
+      var nextItemRow = itemSheet.getLastRow() + 1;
+      itemSheet.getRange(nextItemRow, 2).setNumberFormat('@');
+      itemSheet.getRange(nextItemRow, 4).setNumberFormat('@');
+      itemSheet.getRange(nextItemRow, 1, 1, 7).setValues([[
         txId,
-        data.merchant || '',
+        String(data.merchant || ''),
         dateStr,
-        item.item || '',
+        String(item.item || ''),
         item.qty || 1,
         item.unitPrice || 0,
         item.amount || 0
-      ]);
+      ]]);
     }
   }
 
@@ -121,7 +136,12 @@ function addTransactionWeb(data) {
 
 function updateTransactionWeb(id, data) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
     const sheet = ss.getSheetByName('Transactions');
     if (!sheet) throw new Error('Transactions sheet not found');
 
@@ -141,12 +161,12 @@ function updateTransactionWeb(id, data) {
     if (data.time) sheet.getRange(rowIndex, 3).setValue(data.time);
     if (data.type) sheet.getRange(rowIndex, 4).setValue(data.type);
     if (!isNaN(amt)) sheet.getRange(rowIndex, 5).setValue(amt);
-    if (data.merchant) sheet.getRange(rowIndex, 6).setValue(data.merchant);
+    if (data.merchant) setPlainTextCell(sheet, rowIndex, 6, data.merchant);
     if (data.category) sheet.getRange(rowIndex, 8).setValue(data.category);
     if (data.wallet) sheet.getRange(rowIndex, 9).setValue(data.wallet);
     if (data.paymentMethod) sheet.getRange(rowIndex, 10).setValue(data.paymentMethod);
-    if (data.description) sheet.getRange(rowIndex, 11).setValue(data.description);
-    if (data.remark !== undefined) sheet.getRange(rowIndex, 12).setValue(data.remark);
+    if (data.description) setPlainTextCell(sheet, rowIndex, 11, data.description);
+    if (data.remark !== undefined) setPlainTextCell(sheet, rowIndex, 12, data.remark);
     if (!isNaN(amt)) sheet.getRange(rowIndex, 16).setValue(amt);
     if (data.currency) {
       ensureSheetsStructure(ss);
@@ -318,6 +338,9 @@ function reorderTransactionsWeb(orderedIds) {
       throw new Error('Row count mismatch during reorder (' + reorderedRows.length + ' vs ' + rows.length + ')');
     }
 
+    // Ensure text columns stay Plain Text ('@') so strings like "7-11" stay text after reorder
+    sheet.getRange(2, 6, reorderedRows.length, 2).setNumberFormat('@');
+    sheet.getRange(2, 11, reorderedRows.length, 2).setNumberFormat('@');
     dataRange.setValues(reorderedRows);
     SpreadsheetApp.flush();
     return { success: true, count: reorderedRows.length };

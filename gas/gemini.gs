@@ -192,13 +192,17 @@ function parseTextLocalRules(text) {
     let amount = 0;
     let explicitType = null;
 
-    // Pattern 1: "[Name] [Amount]" e.g. "กาแฟ 65", "Taxi 150", "เติมเงิน 30", "Econsave 180.10", "+เงินเดือน 50000"
-    var match1 = cleanPart.match(/^([^\d]+?)\s*[:=-]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:b)?$/i);
+    // Pattern 1: "[Name] [Amount]" — supports shop names with digits/hyphens like "7-11 66", "99 Speedmart 30", "3BB 590"
+    var match1 = cleanPart.match(/^(.+?)\s+[:=-]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:b)?$/i);
+    if (!match1) {
+      // Also support compact form without space e.g. "กาแฟ65", "ข้าว:60"
+      match1 = cleanPart.match(/^([^\d]+?)\s*[:=-]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:b)?$/i);
+    }
 
     // Pattern 2: "[Amount] [Name]" e.g. "65 กาแฟ", "150 taxi", "+50000 เงินเดือน"
     var match2 = cleanPart.match(/^([+-]?[\d,]+(?:\.\d+)?)\s*(?:b)?\s*[:=-]?\s*([^\d]+?)$/i);
 
-    if (match1) {
+    if (match1 && !/^[+-]?[\d,]+(?:\.\d+)?$/.test(match1[1].trim())) {
       merchant = match1[1].trim();
       var rawAmt = match1[2].replace(/,/g, '');
       if (rawAmt.startsWith('+')) explicitType = 'Income';
