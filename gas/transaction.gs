@@ -64,9 +64,10 @@ function getAllTransactions() {
 /**
  * Calculate multi-currency financial summary for 'today' or 'month'
  * @param {string} period - 'today' or 'month'
- * @returns {object} Summary data with THB, MYR, and combined THB-equivalent totals
+ * @param {string} [paymentFilter] - optional normalized payment method ('Cash', 'Credit Card', 'Transfer', 'E-Wallet')
+ * @returns {object} Summary data with THB, MYR, payment breakdown, and combined THB-equivalent totals
  */
-function getFinancialSummary(period) {
+function getFinancialSummary(period, paymentFilter) {
   const config = getConfig();
   const allTx = getAllTransactions();
   const now = new Date();
@@ -74,6 +75,7 @@ function getFinancialSummary(period) {
   const currentMonthStr = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM');
   const currency = config.CURRENCY || '฿';
   const rate = config.MYR_TO_THB_RATE || 7.70;
+  const targetPayment = paymentFilter ? normalizePaymentMethod(paymentFilter, '', '') : '';
 
   let thbIncome = 0;
   let thbExpense = 0;
@@ -85,6 +87,7 @@ function getFinancialSummary(period) {
 
   let count = 0;
   const catMap = {};
+  const paymentExpenseTHB = { 'Cash': 0, 'Credit Card': 0, 'Transfer': 0, 'E-Wallet': 0 };
 
   for (let i = 0; i < allTx.length; i++) {
     const tx = allTx[i];
@@ -97,30 +100,33 @@ function getFinancialSummary(period) {
     } else {
       match = (txDate.indexOf(currentMonthStr) === 0);
     }
+    if (!match) continue;
 
-    if (match) {
-      count++;
-      const amt = Number(tx.amount) || Number(tx.total) || 0;
-      const curr = normalizeCurrency(tx.currency, 'THB');
-      const amtTHB = curr === 'MYR' ? (amt * rate) : amt;
+    const txPaymentGroup = normalizePaymentMethod(tx.paymentMethod, tx.wallet, 'Cash');
+    if (targetPayment && txPaymentGroup !== targetPayment) continue;
 
-      if (curr === 'MYR') {
-        myrCount++;
-        if (tx.type === 'Income') myrIncome += amt;
-        else myrExpense += amt;
-      } else {
-        thbCount++;
-        if (tx.type === 'Income') thbIncome += amt;
-        else thbExpense += amt;
-      }
+    count++;
+    const amt = Number(tx.amount) || Number(tx.total) || 0;
+    const curr = normalizeCurrency(tx.currency, 'THB');
+    const amtTHB = curr === 'MYR' ? (amt * rate) : amt;
 
-      if (tx.type !== 'Income') {
-        const cat = tx.category || 'General';
-        if (!catMap[cat]) catMap[cat] = { amountTHB: 0, thb: 0, myr: 0 };
-        catMap[cat].amountTHB += amtTHB;
-        if (curr === 'MYR') catMap[cat].myr += amt;
-        else catMap[cat].thb += amt;
-      }
+    if (curr === 'MYR') {
+      myrCount++;
+      if (tx.type === 'Income') myrIncome += amt;
+      else myrExpense += amt;
+    } else {
+      thbCount++;
+      if (tx.type === 'Income') thbIncome += amt;
+      else thbExpense += amt;
+    }
+
+    if (tx.type !== 'Income') {
+      paymentExpenseTHB[txPaymentGroup] = (paymentExpenseTHB[txPaymentGroup] || 0) + amtTHB;
+      const cat = tx.category || 'General';
+      if (!catMap[cat]) catMap[cat] = { amountTHB: 0, thb: 0, myr: 0 };
+      catMap[cat].amountTHB += amtTHB;
+      if (curr === 'MYR') catMap[cat].myr += amt;
+      else catMap[cat].thb += amt;
     }
   }
 
@@ -140,6 +146,7 @@ function getFinancialSummary(period) {
 
   return {
     period: period,
+    paymentFilter: targetPayment || '',
     dateStr: period === 'today' ? todayStr : currentMonthStr,
     currency: currency,
     rate: rate,
@@ -154,6 +161,12 @@ function getFinancialSummary(period) {
     myrExpense: Math.round(myrExpense * 100) / 100,
     myrBalance: Math.round((myrIncome - myrExpense) * 100) / 100,
     myrCount: myrCount,
+    paymentExpenseTHB: {
+      'Cash': Math.round(paymentExpenseTHB['Cash'] * 100) / 100,
+      'Credit Card': Math.round(paymentExpenseTHB['Credit Card'] * 100) / 100,
+      'Transfer': Math.round(paymentExpenseTHB['Transfer'] * 100) / 100,
+      'E-Wallet': Math.round(paymentExpenseTHB['E-Wallet'] * 100) / 100
+    },
     count: count,
     categories: categories
   };

@@ -105,7 +105,13 @@ function handleLineEvent(event) {
         return;
       }
 
-      // Command 1: Financial Summary ('สรุปวันนี้', 'วันนี้', 'today', 'สรุปเดือนนี้', 'เดือนนี้', 'month', 'สรุป')
+      // Command 1: Financial Summary ('สรุปวันนี้', 'สรุปเดือนนี้', 'สรุปบัตรเครดิต', 'สรุปเงินสด')
+      const isSummaryCredit = [
+        'สรุปบัตร', 'สรุปบัตรเครดิต', 'บัตรเครดิต', 'ยอดบัตร', 'ยอดบัตรเครดิต', 'credit', 'summary credit'
+      ].indexOf(lower) !== -1;
+      const isSummaryCash = [
+        'สรุปเงินสด', 'เงินสด', 'ยอดเงินสด', 'cash', 'summary cash'
+      ].indexOf(lower) !== -1;
       const isSummaryToday = [
         'สรุปวันนี้', 'วันนี้', 'today', 'summary today', 'ยอดวันนี้', 'สรุปวัน'
       ].indexOf(lower) !== -1;
@@ -113,15 +119,17 @@ function handleLineEvent(event) {
         'สรุปเดือนนี้', 'เดือนนี้', 'month', 'this month', 'สรุปเดือน', 'summary month', 'สรุป', 'summary', 'สรุปยอด', 'สรุปค่าใช้จ่าย'
       ].indexOf(lower) !== -1;
 
-      if (isSummaryToday || isSummaryMonth) {
+      if (isSummaryToday || isSummaryMonth || isSummaryCredit || isSummaryCash) {
         const period = isSummaryToday ? 'today' : 'month';
-        const summary = getFinancialSummary(period);
+        const payFilter = isSummaryCredit ? 'Credit Card' : (isSummaryCash ? 'Cash' : '');
+        const summary = getFinancialSummary(period, payFilter);
         try {
           const flexMsg = buildSummaryFlex(summary, config);
           replyLineMessage(replyToken, flexMsg);
         } catch (sErr) {
           const pLabel = period === 'today' ? 'วันนี้' : 'เดือนนี้';
-          var textReply = '📊 สรุปยอดเงิน ' + pLabel + ' (' + summary.dateStr + '):\n\n' +
+          const payTitle = payFilter ? (' (' + getPaymentMethodLabel(payFilter) + ')') : '';
+          var textReply = '📊 สรุปยอดเงิน ' + pLabel + payTitle + ' (' + summary.dateStr + '):\n\n' +
             '💸 รายจ่าย: ' + summary.expense.toLocaleString('en-US') + ' ' + summary.currency + '\n' +
             '💰 รายรับ: ' + summary.income.toLocaleString('en-US') + ' ' + summary.currency + '\n' +
             '📈 คงเหลือ: ' + summary.balance.toLocaleString('en-US') + ' ' + summary.currency + '\n' +
@@ -160,12 +168,12 @@ function handleLineEvent(event) {
         const helpMsg = '👋 สวัสดีครับ! ผมคือ AI บอทผู้ช่วยบันทึกการเงิน 2 ประเทศ (🇹🇭/🇲🇾)\n' +
           'โหมดปัจจุบัน: ' + currFlag + ' | เรท: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿\n\n' +
           '📌 คำสั่งที่ใช้งานได้:\n' +
-          '1. บันทึกรายจ่าย: "กาแฟ 65" หรือระบุสกุล "ZUS 13.8 RM"\n' +
+          '1. บันทึกรายจ่าย: "กาแฟ 65" หรือระบุสกุล/ช่องทาง "Lotus 1250 บัตร", "ZUS 13.8 RM เงินสด"\n' +
           '2. บันทึกหลายรายการ: "เติมเงิน 30 RM, ข้าว 60 บาท"\n' +
           '3. บันทึกรายรับ: "+เงินเดือน 50000" หรือ "+โบนัส 1500 RM"\n' +
-          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย AI แยก RM/THB ให้อัตโนมัติ\n' +
-          '5. สลับโหมดประเทศ: พิมพ์ "mode rm" / "mode thb" / "rate 7.75"\n' +
-          '6. ดูสรุปยอดเงิน: พิมพ์ "สรุปวันนี้" หรือ "สรุปเดือนนี้"\n' +
+          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย AI แยก RM/THB และ Cash/Credit ให้อัตโนมัติ\n' +
+          '5. สลับโหมดประเทศ: พิมพ์ "mode rm" / "mode thb" / "rate 8.20"\n' +
+          '6. ดูสรุปยอดเงิน: "สรุปวันนี้", "สรุปเดือนนี้", "สรุปบัตรเครดิต", "สรุปเงินสด"\n' +
           '7. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
         replyLineMessage(replyToken, helpMsg);
         return;

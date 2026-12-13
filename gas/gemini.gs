@@ -21,7 +21,13 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
     'On reload/top-up vouchers, look for labels like "Amount(RM)", "Amount", "Value", "Reload", or product price (e.g. "Celcom Xpax RM30" -> 30). ' +
     'Always extract the final monetary number as "total" (return numbers only, e.g. 30, 180.10, 65). ' +
     'CRITICAL CURRENCY DETECTION: Determine "currency" strictly as "MYR" or "THB". Return "MYR" if the receipt shows RM, MYR, Ringgit, SST, Sdn Bhd, Malaysia, Selangor, Kuala Lumpur, Johor, Penang, 99 Speedmart, ZUS Coffee, Econsave, BHPetrol, Petronas, Celcom, Maxis, Digi, or Touch \'n Go. Return "THB" if the receipt shows ฿, THB, Baht, บาท, PromptPay, VAT Thailand, or Thai text. ' +
-    'Extract: merchant (store or vendor name, e.g. 99 SPEEDMART, FamilyMart), branch, date (YYYY-MM-DD exact date printed on receipt; note Malaysian & Thai receipts use DD/MM/YYYY format e.g. 05/12/2026 -> 2026-12-05; use ' + today + ' if missing or year unclear), time (24-hour HH:MM format, e.g. 5:14 PM -> 17:14, 8:49 AM -> 08:49), currency ("THB" or "MYR"), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total (number), category (Food & Drink/Transportation/Shopping/Utilities/Health/Education/Travel/Others), paymentMethod, wallet. Return valid JSON only without markdown formatting.';
+    'CRITICAL PAYMENT METHOD DETECTION: Inspect the payment/tender section of the receipt carefully and return "paymentMethod" strictly as one of: "Credit Card", "Cash", "Transfer", or "E-Wallet". ' +
+    'Return "Credit Card" if receipt mentions VISA, MASTERCARD, JCB, AMEX, CREDIT, DEBIT, CARD, PAYWAVE, CONTACTLESS, APPROVAL CODE, AID, TRACE NO, or masked card digits (e.g. ****1234). ' +
+    'Return "Cash" if receipt mentions CASH, TUNAI, เงินสด, CHANGE, CHANGE DUE, เงินทอน, or CASH TENDERED. ' +
+    'Return "E-Wallet" if receipt mentions Touch \'n Go, TnG, GrabPay, TrueMoney, ShopeePay, Blue Wallet, Boost, or E-Wallet. ' +
+    'Return "Transfer" if receipt mentions PromptPay, DuitNow, QR Pay, Bank Transfer, KBank, MAKE by KBank, SCB, Maybank, or CIMB. ' +
+    'If payment method is not printed on the receipt, default to "Cash". ' +
+    'Extract: merchant (store or vendor name, e.g. 99 SPEEDMART, FamilyMart), branch, date (YYYY-MM-DD exact date printed on receipt; note Malaysian & Thai receipts use DD/MM/YYYY format e.g. 05/12/2026 -> 2026-12-05; use ' + today + ' if missing or year unclear), time (24-hour HH:MM format, e.g. 5:14 PM -> 17:14, 8:49 AM -> 08:49), currency ("THB" or "MYR"), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total (number), category (Food & Drink/Transportation/Shopping/Utilities/Health/Education/Travel/Others), paymentMethod ("Credit Card"|"Cash"|"Transfer"|"E-Wallet"), wallet. Return valid JSON only without markdown formatting.';
 
   const payload = {
     contents: [
@@ -114,7 +120,12 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
           parsed.currency = detectCurrencyFromContext(contextStr, cfg.DEFAULT_CURRENCY);
         }
 
-        Logger.log('Receipt parsed successfully with model: ' + modelName + ' Merchant: ' + parsed.merchant + ' Total: ' + parsed.total + ' ' + parsed.currency);
+        // Standardize paymentMethod & wallet into Credit Card / Cash / Transfer / E-Wallet
+        const stdPay = normalizePaymentMethod(parsed.paymentMethod, parsed.wallet, 'Cash');
+        parsed.paymentMethod = stdPay;
+        parsed.wallet = stdPay;
+
+        Logger.log('Receipt parsed successfully with model: ' + modelName + ' Merchant: ' + parsed.merchant + ' Total: ' + parsed.total + ' ' + parsed.currency + ' [' + stdPay + ']');
         return parsed;
       } else if (json.error) {
         Logger.log('Model ' + modelName + ' error: ' + json.error.message);
@@ -170,6 +181,24 @@ function parseTextLocalRules(text) {
     const part = rawParts[i];
     let cleanPart = part;
     let explicitCurrency = null;
+    let explicitPayment = null;
+
+    // Detect & strip optional payment tags at start/end (e.g. "Lotus 1250 บัตร", "ZUS 13.8 RM credit", "ข้าว 60 เงินสด", "7-11 66 tng")
+    if (/(?:^|\s)(?:บัตรเครดิต|รูดบัตร|บัตร|credit\s*card|credit|visa|mastercard|card|\bcc\b)\s*$/i.test(cleanPart)) {
+      explicitPayment = 'Credit Card';
+      cleanPart = cleanPart.replace(/\s*(?:บัตรเครดิต|รูดบัตร|บัตร|credit\s*card|credit|visa|mastercard|card|\bcc\b)\s*$/i, '');
+    } else if (/(?:^|\s)(?:เงินสด|สด|cash|tunai)\s*$/i.test(cleanPart)) {
+      explicitPayment = 'Cash';
+      cleanPart = cleanPart.replace(/\s*(?:เงินสด|สด|cash|tunai)\s*$/i, '');
+    } else if (/(?:^|\s)(?:tng|touch\s*'?n\s*go|e-?wallet|truemoney|grabpay|shopeepay)\s*$/i.test(cleanPart)) {
+      explicitPayment = 'E-Wallet';
+      cleanPart = cleanPart.replace(/\s*(?:tng|touch\s*'?n\s*go|e-?wallet|truemoney|grabpay|shopeepay)\s*$/i, '');
+    } else if (/(?:^|\s)(?:โอน|promptpay|พร้อมเพย์|duitnow|transfer|\bqr\b)\s*$/i.test(cleanPart)) {
+      explicitPayment = 'Transfer';
+      cleanPart = cleanPart.replace(/\s*(?:โอน|promptpay|พร้อมเพย์|duitnow|transfer|\bqr\b)\s*$/i, '');
+    }
+
+    cleanPart = cleanPart.trim();
 
     // Detect & strip explicit currency markers (e.g. "ZUS 13.8 RM", "RM30 เติมเงิน", "ข้าว 60 บาท", "฿55 กาแฟ")
     if (/(?:^|\s)(?:rm|myr|ริงกิต)\s*(?=[+-]?\d)/i.test(cleanPart)) {
@@ -225,14 +254,15 @@ function parseTextLocalRules(text) {
 
     const catInfo = categorizeByKeywords(merchant, explicitType);
     const resolvedCurrency = explicitCurrency || defaultCurrency;
+    const defaultPay = explicitPayment || normalizePaymentMethod(catInfo.paymentMethod, catInfo.wallet, resolvedCurrency === 'MYR' ? 'Cash' : 'Transfer');
 
     results.push({
       type: catInfo.type,
       amount: amount,
       merchant: merchant,
       category: catInfo.category,
-      wallet: catInfo.wallet || (resolvedCurrency === 'MYR' ? 'Cash' : 'PromptPay'),
-      paymentMethod: catInfo.paymentMethod || (resolvedCurrency === 'MYR' ? 'Cash' : 'PromptPay'),
+      wallet: defaultPay,
+      paymentMethod: defaultPay,
       date: today,
       description: part,
       source: 'GAS-Rule',
@@ -356,7 +386,7 @@ function parseQuickEntryWithGemini(text, apiKey) {
   const cfg = getConfig();
   const defaultCurr = cfg.DEFAULT_CURRENCY || 'THB';
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  const prompt = 'Current Date: ' + today + '. Default Currency: ' + defaultCurr + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), currency ("MYR" if RM/MYR/Ringgit/ริงกิต is mentioned, "THB" if ฿/THB/Baht/บาท is mentioned, otherwise "' + defaultCurr + '"), merchant, category, wallet, paymentMethod, date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
+  const prompt = 'Current Date: ' + today + '. Default Currency: ' + defaultCurr + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), currency ("MYR" if RM/MYR/Ringgit/ริงกิต is mentioned, "THB" if ฿/THB/Baht/บาท is mentioned, otherwise "' + defaultCurr + '"), merchant, category, paymentMethod ("Credit Card" if credit/visa/mastercard/card/บัตรเครดิต/รูดบัตร/บัตร is mentioned, "Cash" if cash/เงินสด/สด is mentioned, "E-Wallet" if TnG/TrueMoney/GrabPay/wallet is mentioned, "Transfer" if PromptPay/โอน/QR/bank is mentioned, otherwise "Cash"), wallet (same as paymentMethod), date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
@@ -385,6 +415,9 @@ function parseQuickEntryWithGemini(text, apiKey) {
         if (Array.isArray(arr)) {
           for (var i = 0; i < arr.length; i++) {
             arr[i].currency = normalizeCurrency(arr[i].currency, defaultCurr);
+            const stdP = normalizePaymentMethod(arr[i].paymentMethod, arr[i].wallet, 'Cash');
+            arr[i].paymentMethod = stdP;
+            arr[i].wallet = stdP;
           }
         }
         return arr;

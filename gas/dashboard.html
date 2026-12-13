@@ -229,6 +229,16 @@
           <button onclick="setTypeFilter('Income')" id="filterBtnIncome" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">รายรับ (Income)</button>
         </div>
       </div>
+
+      <!-- Payment Method Quick Filter Bar (Cash / Credit Card / Transfer / E-Wallet) -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+        <span class="text-[11px] font-bold text-slate-400 mr-1">ช่องทางชำระ:</span>
+        <button onclick="setPaymentFilter('ALL')" id="payBtnALL" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white shadow-sm transition">ทั้งหมด</button>
+        <button onclick="setPaymentFilter('Cash')" id="payBtnCash" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">💵 เงินสด (Cash)</button>
+        <button onclick="setPaymentFilter('Credit Card')" id="payBtnCredit" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">💳 บัตรเครดิต (Credit)</button>
+        <button onclick="setPaymentFilter('Transfer')" id="payBtnTransfer" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">📱 โอน/QR</button>
+        <button onclick="setPaymentFilter('E-Wallet')" id="payBtnEWallet" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">📲 E-Wallet</button>
+      </div>
     </div>
 
     <!-- Transactions Data Section -->
@@ -403,14 +413,14 @@
             </select>
           </div>
 
-          <!-- Wallet -->
+          <!-- Wallet / Payment Method -->
           <div>
-            <label class="block font-bold text-slate-700 mb-1">กระเป๋า / วิธีชำระ</label>
+            <label class="block font-bold text-slate-700 mb-1">ช่องทางชำระ (Payment)</label>
             <select id="formWallet" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
-              <option value="PromptPay">PromptPay</option>
-              <option value="Cash">เงินสด (Cash)</option>
-              <option value="Bank">โอนธนาคาร (Bank)</option>
-              <option value="Credit Card">บัตรเครดิต (Credit Card)</option>
+              <option value="Cash">💵 เงินสด (Cash)</option>
+              <option value="Credit Card">💳 บัตรเครดิต (Credit Card)</option>
+              <option value="Transfer">📱 โอน / PromptPay (Transfer)</option>
+              <option value="E-Wallet">📲 E-Wallet (TnG / TrueMoney)</option>
             </select>
           </div>
         </div>
@@ -531,7 +541,7 @@
             <label class="block font-bold text-slate-700">ชื่อร้านค้า:</label>
             <input type="text" id="slipMerchant" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg">
           </div>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block font-bold text-slate-700">ยอดเงินรวม:</label>
               <input type="number" step="0.01" id="slipTotal" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-bold text-rose-600">
@@ -541,6 +551,15 @@
               <select id="slipCurrency" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg font-bold bg-white">
                 <option value="THB">🇹🇭 THB</option>
                 <option value="MYR">🇲🇾 RM</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700">ช่องทางชำระ:</label>
+              <select id="slipPaymentMethod" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg font-bold bg-white">
+                <option value="Cash">💵 เงินสด (Cash)</option>
+                <option value="Credit Card">💳 บัตรเครดิต (Credit)</option>
+                <option value="Transfer">📱 โอน/QR</option>
+                <option value="E-Wallet">📲 E-Wallet</option>
               </select>
             </div>
             <div>
@@ -568,6 +587,7 @@
     let transactions = <?!= JSON.stringify(getAllTransactions()) ?> || [];
     let currencySettings = <?!= JSON.stringify(getCurrencySettingsWeb()) ?> || { defaultCurrency: 'THB', myrToThbRate: 7.70 };
     let currentCurrencyView = 'ALL_THB'; // 'ALL_THB', 'THB', 'MYR'
+    let currentPaymentFilter = 'ALL'; // 'ALL', 'Cash', 'Credit Card', 'Transfer', 'E-Wallet'
     let currentTypeFilter = 'ALL';
     let currentDateFilter = 'ALL';
     let currentCustomFrom = '';
@@ -754,6 +774,81 @@
       if (sel && sym) {
         sym.innerText = sel.value === 'MYR' ? 'RM' : '฿';
       }
+    }
+
+    function getPaymentGroup(item) {
+      const combined = (String((item && item.paymentMethod) || '') + ' ' + String((item && item.wallet) || '')).trim().toLowerCase();
+      if (/(?:credit|visa|mastercard|master\b|jcb|amex|paywave|contactless|debit|card|บัตรเครดิต|รูดบัตร|บัตร|\bcc\b)/i.test(combined)) {
+        return 'Credit Card';
+      }
+      if (/(?:tng|touch\s*'?n\s*go|e-?wallet|grabpay|truemoney|true\s*money|shopeepay|blue\s*wallet|boost|bigpay|rabbit\s*line)/i.test(combined)) {
+        return 'E-Wallet';
+      }
+      if (/(?:promptpay|พร้อมเพย์|duitnow|transfer|bank|โอน|qr\s*pay|\bqr\b|kbank|make\s*by|scb|bbl|ktb|ttb|maybank|cimb|rhb|public\s*bank)/i.test(combined)) {
+        return 'Transfer';
+      }
+      return 'Cash';
+    }
+
+    function getPaymentDisplayMeta(group) {
+      if (group === 'Credit Card') return { label: '💳 Credit', fullLabel: '💳 บัตรเครดิต', cls: 'bg-violet-100 text-violet-800 hover:bg-violet-200 border-violet-200' };
+      if (group === 'Transfer') return { label: '📱 โอน/QR', fullLabel: '📱 โอน/QR', cls: 'bg-sky-100 text-sky-800 hover:bg-sky-200 border-sky-200' };
+      if (group === 'E-Wallet') return { label: '📲 E-Wallet', fullLabel: '📲 E-Wallet', cls: 'bg-teal-100 text-teal-800 hover:bg-teal-200 border-teal-200' };
+      return { label: '💵 Cash', fullLabel: '💵 เงินสด', cls: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border-emerald-200' };
+    }
+
+    function setPaymentFilter(method) {
+      currentPaymentFilter = method || 'ALL';
+      const btnMap = {
+        'ALL': 'payBtnALL',
+        'Cash': 'payBtnCash',
+        'Credit Card': 'payBtnCredit',
+        'Transfer': 'payBtnTransfer',
+        'E-Wallet': 'payBtnEWallet'
+      };
+      Object.keys(btnMap).forEach(function(k) {
+        const btn = document.getElementById(btnMap[k]);
+        if (!btn) return;
+        if (k === currentPaymentFilter) {
+          btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white shadow-sm transition';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+        }
+      });
+      renderTransactions();
+    }
+
+    function cycleRowPayment(txId) {
+      const item = transactions.find(function(t) { return t.id === txId; });
+      if (!item) return;
+      const order = ['Cash', 'Credit Card', 'Transfer', 'E-Wallet'];
+      const oldGroup = getPaymentGroup(item);
+      const oldWallet = item.wallet;
+      const oldMethod = item.paymentMethod;
+      const nextGroup = order[(order.indexOf(oldGroup) + 1) % order.length];
+
+      item.wallet = nextGroup;
+      item.paymentMethod = nextGroup;
+      renderTransactions();
+
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            showToast('เปลี่ยนช่องทางเป็น ' + getPaymentDisplayMeta(nextGroup).fullLabel + ' แล้ว', '💳');
+          } else {
+            item.wallet = oldWallet;
+            item.paymentMethod = oldMethod;
+            renderTransactions();
+            alert('อัปเดตช่องทางไม่สำเร็จ: ' + ((resp && resp.error) || 'Unknown error'));
+          }
+        })
+        .withFailureHandler(function(err) {
+          item.wallet = oldWallet;
+          item.paymentMethod = oldMethod;
+          renderTransactions();
+          alert('อัปเดตช่องทางไม่สำเร็จ: ' + (err.message || err));
+        })
+        .updateTransactionPaymentWeb(txId, nextGroup);
     }
 
     function escapeHtml(str) {
@@ -1104,7 +1199,7 @@
           const cat = item.category || 'Others';
           categoryTotals[cat] = (categoryTotals[cat] || 0) + effAmt;
 
-          const wal = item.wallet || item.paymentMethod || 'PromptPay';
+          const wal = getPaymentGroup(item);
           walletTotals[wal] = (walletTotals[wal] || 0) + effAmt;
         }
       });
@@ -1152,15 +1247,20 @@
       progressBar.className = 'h-full rounded-full transition-all duration-500 ' + (budgetPct > 90 ? 'bg-rose-500' : budgetPct > 70 ? 'bg-amber-500' : 'bg-emerald-500');
       document.getElementById('budgetPercentText').innerText = budgetPct + '% ของงบประมาณ (' + (activeBudget - expense >= 0 ? 'เหลือ ' + formatMoney(activeBudget - expense, displayCurr) : 'เกินงบ ' + formatMoney(expense - activeBudget, displayCurr)) + ')';
 
-      // Update Wallets List
+      // Update Wallets List (Grouped cleanly & clickable to filter!)
       const walletsList = document.getElementById('walletsList');
       let walHtml = '';
-      for (const [wName, wAmt] of Object.entries(walletTotals)) {
-        walHtml += '<div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60">';
-        walHtml += '  <p class="text-[10px] text-slate-400 font-semibold">' + escapeHtml(wName) + '</p>';
-        walHtml += '  <p class="font-bold text-slate-800 text-xs font-mono mt-0.5">' + formatMoney(wAmt, displayCurr) + '</p>';
-        walHtml += '</div>';
-      }
+      const orderedGroups = ['Cash', 'Credit Card', 'Transfer', 'E-Wallet'];
+      orderedGroups.forEach(function(gName) {
+        if (!walletTotals[gName]) return;
+        const meta = getPaymentDisplayMeta(gName);
+        const isActive = currentPaymentFilter === gName;
+        const borderCls = isActive ? 'border-slate-900 ring-1 ring-slate-900 bg-slate-100' : 'border-slate-200/60 bg-slate-50 hover:bg-slate-100';
+        walHtml += '<button type="button" onclick="setPaymentFilter(\'' + (isActive ? 'ALL' : gName) + '\')" class="text-left p-2.5 rounded-xl border transition ' + borderCls + '">';
+        walHtml += '  <p class="text-[10px] text-slate-500 font-bold">' + meta.fullLabel + '</p>';
+        walHtml += '  <p class="font-bold text-slate-800 text-xs font-mono mt-0.5">' + formatMoney(walletTotals[gName], displayCurr) + '</p>';
+        walHtml += '</button>';
+      });
       if (!walHtml) walHtml = '<p class="text-[11px] text-slate-400 col-span-2">ยังไม่มีข้อมูลช่องทางชำระ</p>';
       walletsList.innerHTML = walHtml;
 
@@ -1218,6 +1318,7 @@
       const filteredRaw = transactions.filter(function(t) {
         if (currentCurrencyView === 'THB' && getTxCurrency(t) !== 'THB') return false;
         if (currentCurrencyView === 'MYR' && getTxCurrency(t) !== 'MYR') return false;
+        if (currentPaymentFilter !== 'ALL' && getPaymentGroup(t) !== currentPaymentFilter) return false;
         if (currentTypeFilter !== 'ALL' && t.type !== currentTypeFilter) return false;
         if (!isDateInFilter(t.date)) return false;
         if (!search) return true;
@@ -1226,6 +1327,8 @@
           (t.category || '') + ' ' +
           (t.description || '') + ' ' +
           (t.wallet || '') + ' ' +
+          (t.paymentMethod || '') + ' ' +
+          getPaymentGroup(t) + ' ' +
           (t.date || '') + ' ' +
           (t.amount || '') + ' ' +
           getTxCurrency(t) + ' ' +
@@ -1273,6 +1376,10 @@
           ? '<button onclick="toggleRowCurrency(\'' + safeId + '\')" title="คลิกเพื่อสลับเป็น 🇹🇭 THB" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-200 transition">🇲🇾 RM</button>'
           : '<button onclick="toggleRowCurrency(\'' + safeId + '\')" title="คลิกเพื่อสลับเป็น 🇲🇾 RM" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 hover:bg-sky-200 border border-sky-200 transition">🇹🇭 THB</button>';
 
+        const payGroup = getPaymentGroup(item);
+        const payMeta = getPaymentDisplayMeta(payGroup);
+        const payBadgeBtn = '<button onclick="cycleRowPayment(\'' + safeId + '\')" title="คลิกเพื่อเปลี่ยนช่องทางชำระ (Cash / Credit / โอน / E-Wallet)" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border transition whitespace-nowrap ' + payMeta.cls + '">' + payMeta.label + '</button>';
+
         let slipButton = '';
         if (item.attachmentUrl) {
           slipButton = '<a href="' + escapeHtml(item.attachmentUrl) + '" target="_blank" class="inline-flex items-center text-emerald-600 hover:text-emerald-700 font-semibold text-[11px] hover:underline mr-1.5">📄 สลิป</a>';
@@ -1292,7 +1399,7 @@
         desktopHtml += '  <td class="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">' + escapeHtml(item.date || '-') + (item.time ? ' <span class="text-slate-400">' + escapeHtml(item.time) + '</span>' : '') + '</td>';
         desktopHtml += '  <td class="py-3 px-4 font-semibold text-slate-900">' + escapeHtml(item.merchant || item.description || '-') + '</td>';
         desktopHtml += '  <td class="py-3 px-4">' + getCategoryBadge(escapeHtml(item.category), item.type) + '</td>';
-        desktopHtml += '  <td class="py-3 px-4 text-slate-500 text-[11px]">' + escapeHtml(item.wallet || item.paymentMethod || '-') + '</td>';
+        desktopHtml += '  <td class="py-3 px-3 whitespace-nowrap">' + payBadgeBtn + '</td>';
         desktopHtml += '  <td class="py-3 px-3 text-center whitespace-nowrap">' + currBadgeBtn + '</td>';
         desktopHtml += '  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 font-mono text-slate-600">' + escapeHtml(item.source || 'LINE') + '</span></td>';
         desktopHtml += '  <td class="py-3 px-4 text-right font-mono whitespace-nowrap ' + amtClass + '">' + formattedAmt + approxThbHtml + '</td>';
@@ -1307,6 +1414,7 @@
         mobileHtml += '      <span class="drag-handle inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-50 text-slate-400 hover:text-emerald-600 border border-slate-200/80" title="แตะค้างแล้วลากเพื่อสลับลำดับ">' + gripSvg + '</span>';
         mobileHtml += '      <span class="text-[11px] font-mono text-slate-400">' + escapeHtml(item.date || '-') + (item.time ? ' ' + escapeHtml(item.time) : '') + '</span>';
         mobileHtml += '      ' + currBadgeBtn;
+        mobileHtml += '      ' + payBadgeBtn;
         mobileHtml += '    </div>';
         mobileHtml += '    <div class="text-right font-mono text-xs ' + amtClass + '">' + formattedAmt + approxThbHtml + '</div>';
         mobileHtml += '  </div>';
@@ -1472,7 +1580,7 @@
       document.getElementById('formDate').value = item.date || new Date().toISOString().split('T')[0];
       const tParts = String(item.time || '12:00').split(':');
       document.getElementById('formTime').value = String(tParts[0] || '12').padStart(2, '0') + ':' + String(tParts[1] || '00').padStart(2, '0');
-      document.getElementById('formWallet').value = item.wallet || 'PromptPay';
+      document.getElementById('formWallet').value = getPaymentGroup(item);
 
       setFormType(item.type || 'Expense');
       populateCategories(item.type || 'Expense', item.category);
@@ -1654,6 +1762,7 @@
               document.getElementById('slipMerchant').value = resp.data.merchant || '';
               document.getElementById('slipTotal').value = resp.data.total || 0;
               document.getElementById('slipCurrency').value = (resp.data.currency === 'MYR' || resp.data.currency === 'RM') ? 'MYR' : 'THB';
+              document.getElementById('slipPaymentMethod').value = getPaymentGroup(resp.data);
               document.getElementById('slipCategory').value = resp.data.category || 'Food & Drink';
               document.getElementById('slipResultForm').classList.remove('hidden');
             } else {
@@ -1679,6 +1788,9 @@
       pendingScannedReceipt.total = parseFloat(document.getElementById('slipTotal').value) || 0;
       pendingScannedReceipt.amount = pendingScannedReceipt.total;
       pendingScannedReceipt.currency = document.getElementById('slipCurrency').value || 'THB';
+      const slipPay = document.getElementById('slipPaymentMethod').value || 'Cash';
+      pendingScannedReceipt.paymentMethod = slipPay;
+      pendingScannedReceipt.wallet = slipPay;
       pendingScannedReceipt.category = document.getElementById('slipCategory').value.trim();
       pendingScannedReceipt.type = 'Expense';
       pendingScannedReceipt.source = 'Web-OCR';

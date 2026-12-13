@@ -431,6 +431,40 @@ function updateTransactionCurrencyWeb(id, currency) {
 }
 
 /**
+ * Quick 1-click payment method update for a single transaction from Dashboard
+ */
+function updateTransactionPaymentWeb(id, paymentMethod) {
+  try {
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    const sheet = ss.getSheetByName('Transactions');
+    if (!sheet) throw new Error('Transactions sheet not found');
+
+    const rows = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === String(id).trim()) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+    if (rowIndex === -1) throw new Error('Transaction ID not found: ' + id);
+
+    const normalized = normalizePaymentMethod(paymentMethod, '', 'Cash');
+    setPlainTextCell(sheet, rowIndex, 9, normalized);
+    setPlainTextCell(sheet, rowIndex, 10, normalized);
+    SpreadsheetApp.flush();
+    return { success: true, paymentMethod: normalized };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+/**
  * Auto-tag blank Currency cells (Column 20) for historical rows based on merchant/text cues
  */
 function autoTagCurrenciesWeb() {

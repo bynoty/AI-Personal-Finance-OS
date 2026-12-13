@@ -53,6 +53,15 @@ function buildReceiptFlex(data, config) {
       layout: 'horizontal',
       margin: 'xs',
       contents: [
+        { type: 'text', text: '💳 ช่องทางชำระ', size: 'sm', color: '#64748b' },
+        { type: 'text', text: getPaymentMethodLabel(data.paymentMethod || data.wallet), size: 'sm', weight: 'bold', color: normalizePaymentMethod(data.paymentMethod, data.wallet, 'Cash') === 'Credit Card' ? '#7c3aed' : '#0f172a', align: 'end' }
+      ]
+    },
+    {
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'xs',
+      contents: [
         { type: 'text', text: '📅 วันที่', size: 'sm', color: '#64748b' },
         { type: 'text', text: String(data.date || 'Today'), size: 'sm', color: '#0f172a', align: 'end' }
       ]
@@ -314,6 +323,9 @@ function buildSummaryFlex(summary, config) {
   const rate = summary.rate || (config && config.MYR_TO_THB_RATE) || 7.70;
   const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
   const periodLabel = summary.period === 'today' ? 'วันนี้ (' + summary.dateStr + ')' : 'เดือนนี้ (' + summary.dateStr + ')';
+  const headerTitle = summary.paymentFilter
+    ? '📊 สรุปยอด ' + getPaymentMethodLabel(summary.paymentFilter)
+    : '📊 สรุปภาพรวมการเงิน';
 
   const hasMYR = (summary.myrCount || 0) > 0;
   const hasTHB = (summary.thbCount || 0) > 0;
@@ -461,6 +473,64 @@ function buildSummaryFlex(summary, config) {
     });
   }
 
+  // Cash vs Credit Card quick breakdown when unfiltered
+  if (!summary.paymentFilter && summary.paymentExpenseTHB) {
+    const pCash = summary.paymentExpenseTHB['Cash'] || 0;
+    const pCredit = summary.paymentExpenseTHB['Credit Card'] || 0;
+    const pTransfer = summary.paymentExpenseTHB['Transfer'] || 0;
+    const pEwallet = summary.paymentExpenseTHB['E-Wallet'] || 0;
+    if (pCash > 0 || pCredit > 0 || pTransfer > 0 || pEwallet > 0) {
+      const payRows = [
+        { type: 'text', text: '💳 แยกตามช่องทางชำระ (เทียบเท่า ฿)', size: 'xxs', color: '#475569', weight: 'bold' }
+      ];
+      if (pCash > 0) {
+        payRows.push({
+          type: 'box', layout: 'horizontal', margin: 'xs',
+          contents: [
+            { type: 'text', text: '💵 เงินสด (Cash)', size: 'xs', color: '#334155', flex: 3 },
+            { type: 'text', text: formatMoneyAmount(pCash, 'THB'), size: 'xs', weight: 'bold', color: '#0f172a', align: 'end', flex: 2 }
+          ]
+        });
+      }
+      if (pCredit > 0) {
+        payRows.push({
+          type: 'box', layout: 'horizontal', margin: 'xs',
+          contents: [
+            { type: 'text', text: '💳 บัตรเครดิต (Credit)', size: 'xs', color: '#334155', flex: 3 },
+            { type: 'text', text: formatMoneyAmount(pCredit, 'THB'), size: 'xs', weight: 'bold', color: '#7c3aed', align: 'end', flex: 2 }
+          ]
+        });
+      }
+      if (pTransfer > 0) {
+        payRows.push({
+          type: 'box', layout: 'horizontal', margin: 'xs',
+          contents: [
+            { type: 'text', text: '📱 โอน/QR', size: 'xs', color: '#334155', flex: 3 },
+            { type: 'text', text: formatMoneyAmount(pTransfer, 'THB'), size: 'xs', weight: 'bold', color: '#0284c7', align: 'end', flex: 2 }
+          ]
+        });
+      }
+      if (pEwallet > 0) {
+        payRows.push({
+          type: 'box', layout: 'horizontal', margin: 'xs',
+          contents: [
+            { type: 'text', text: '📲 E-Wallet', size: 'xs', color: '#334155', flex: 3 },
+            { type: 'text', text: formatMoneyAmount(pEwallet, 'THB'), size: 'xs', weight: 'bold', color: '#0f766e', align: 'end', flex: 2 }
+          ]
+        });
+      }
+      bodyContents.push({
+        type: 'box',
+        layout: 'vertical',
+        margin: 'md',
+        backgroundColor: '#f5f3ff',
+        cornerRadius: 'md',
+        paddingAll: '10px',
+        contents: payRows
+      });
+    }
+  }
+
   if (catBoxes.length > 0) {
     bodyContents.push({
       type: 'box',
@@ -495,7 +565,7 @@ function buildSummaryFlex(summary, config) {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: 'AI PERSONAL FINANCE OS', color: '#10b981', size: 'xxs', weight: 'bold' },
-          { type: 'text', text: '📊 สรุปภาพรวมการเงิน', color: '#ffffff', size: 'md', weight: 'bold', margin: 'xs' },
+          { type: 'text', text: headerTitle, color: '#ffffff', size: 'md', weight: 'bold', margin: 'xs' },
           { type: 'text', text: periodLabel + ' • ' + (summary.count || 0) + ' รายการ', color: '#94a3b8', size: 'xs', margin: 'xs' }
         ]
       },

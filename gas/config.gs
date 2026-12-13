@@ -46,6 +46,33 @@ function getCurrencySymbol(curr) {
   return normalizeCurrency(curr, 'THB') === 'MYR' ? 'RM' : '฿';
 }
 
+function normalizePaymentMethod(rawMethod, rawWallet, fallback) {
+  const combined = (String(rawMethod || '') + ' ' + String(rawWallet || '')).trim().toLowerCase();
+  if (combined) {
+    if (/(?:credit|visa|mastercard|master\b|jcb|amex|paywave|contactless|debit|card|บัตรเครดิต|รูดบัตร|บัตร|\bcc\b)/i.test(combined)) {
+      return 'Credit Card';
+    }
+    if (/(?:tng|touch\s*'?n\s*go|e-?wallet|grabpay|truemoney|true\s*money|shopeepay|blue\s*wallet|boost|bigpay|rabbit\s*line)/i.test(combined)) {
+      return 'E-Wallet';
+    }
+    if (/(?:promptpay|พร้อมเพย์|duitnow|transfer|bank|โอน|qr\s*pay|\bqr\b|kbank|make\s*by|scb|bbl|ktb|ttb|maybank|cimb|rhb|public\s*bank)/i.test(combined)) {
+      return 'Transfer';
+    }
+    if (/(?:cash|เงินสด|สด|tunai)/i.test(combined)) {
+      return 'Cash';
+    }
+  }
+  return fallback || 'Cash';
+}
+
+function getPaymentMethodLabel(method) {
+  const norm = normalizePaymentMethod(method, '', 'Cash');
+  if (norm === 'Credit Card') return '💳 บัตรเครดิต';
+  if (norm === 'Transfer') return '📱 โอน/QR';
+  if (norm === 'E-Wallet') return '📲 E-Wallet';
+  return '💵 เงินสด';
+}
+
 function formatMoneyAmount(amount, curr) {
   const num = Number(amount) || 0;
   const formatted = num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
