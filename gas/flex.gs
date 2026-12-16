@@ -9,6 +9,8 @@ function buildReceiptFlex(data, config) {
   const totalNum = Number(data.total) || 0;
   const totalDisplay = formatMoneyAmount(totalNum, curr);
   const currBadge = curr === 'MYR' ? '🇲🇾 MYR (RM)' : '🇹🇭 THB (฿)';
+  const accName = String(data.account || (config && config.DEFAULT_ACCOUNT) || 'Personal').trim() || 'Personal';
+  const claimStat = normalizeClaimStatus(data.claimStatus);
 
   const bodyContents = [
     {
@@ -44,6 +46,15 @@ function buildReceiptFlex(data, config) {
       layout: 'horizontal',
       margin: 'md',
       contents: [
+        { type: 'text', text: '🗂️ บัญชี', size: 'sm', color: '#64748b' },
+        { type: 'text', text: getAccountDisplayLabel(accName), size: 'sm', weight: 'bold', color: accName.toLowerCase() === 'company' ? '#4f46e5' : '#0f172a', align: 'end' }
+      ]
+    },
+    {
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'xs',
+      contents: [
         { type: 'text', text: '💱 สกุลเงิน', size: 'sm', color: '#64748b' },
         { type: 'text', text: currBadge, size: 'sm', weight: 'bold', color: curr === 'MYR' ? '#d97706' : '#0284c7', align: 'end' }
       ]
@@ -67,6 +78,18 @@ function buildReceiptFlex(data, config) {
       ]
     }
   ];
+
+  if (claimStat) {
+    bodyContents.push({
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'xs',
+      contents: [
+        { type: 'text', text: '🧾 สถานะเบิก', size: 'sm', color: '#64748b' },
+        { type: 'text', text: getClaimStatusLabel(claimStat), size: 'sm', weight: 'bold', color: claimStat === 'Pending' ? '#d97706' : '#10b981', align: 'end' }
+      ]
+    });
+  }
 
   if (data.time) {
     bodyContents.push({
@@ -287,7 +310,8 @@ function buildQuickEntryFlex(items, config) {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: 'AI PERSONAL FINANCE OS', color: '#10b981', size: 'xxs', weight: 'bold' },
-          { type: 'text', text: '✅ บันทึกสำเร็จ ' + items.length + ' รายการ', color: '#ffffff', size: 'md', weight: 'bold', margin: 'xs' }
+          { type: 'text', text: '✅ บันทึกสำเร็จ ' + items.length + ' รายการ', color: '#ffffff', size: 'md', weight: 'bold', margin: 'xs' },
+          { type: 'text', text: 'บัญชี: ' + getAccountDisplayLabel((items[0] && items[0].account) || (config && config.DEFAULT_ACCOUNT) || 'Personal'), color: '#94a3b8', size: 'xs', margin: 'xs' }
         ]
       },
       body: {
@@ -323,9 +347,12 @@ function buildSummaryFlex(summary, config) {
   const rate = summary.rate || (config && config.MYR_TO_THB_RATE) || 7.70;
   const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
   const periodLabel = summary.period === 'today' ? 'วันนี้ (' + summary.dateStr + ')' : 'เดือนนี้ (' + summary.dateStr + ')';
-  const headerTitle = summary.paymentFilter
-    ? '📊 สรุปยอด ' + getPaymentMethodLabel(summary.paymentFilter)
-    : '📊 สรุปภาพรวมการเงิน';
+  let headerTitle = '📊 สรุปภาพรวมการเงิน';
+  if (summary.accountFilter) {
+    headerTitle = '📊 สรุปบัญชี ' + getAccountDisplayLabel(summary.accountFilter);
+  } else if (summary.paymentFilter) {
+    headerTitle = '📊 สรุปยอด ' + getPaymentMethodLabel(summary.paymentFilter);
+  }
 
   const hasMYR = (summary.myrCount || 0) > 0;
   const hasTHB = (summary.thbCount || 0) > 0;
@@ -531,6 +558,51 @@ function buildSummaryFlex(summary, config) {
     }
   }
 
+  // Account breakdown box when unfiltered and >1 account has spending
+  if (!summary.accountFilter && summary.accountExpenseTHB) {
+    const accNames = Object.keys(summary.accountExpenseTHB).filter(function(k) { return summary.accountExpenseTHB[k] > 0; });
+    if (accNames.length > 1) {
+      const accRows = [
+        { type: 'text', text: '🗂️ แยกตามบัญชี (เทียบเท่า ฿)', size: 'xxs', color: '#475569', weight: 'bold' }
+      ];
+      for (var a = 0; a < accNames.length; a++) {
+        var aName = accNames[a];
+        accRows.push({
+          type: 'box', layout: 'horizontal', margin: 'xs',
+          contents: [
+            { type: 'text', text: getAccountDisplayLabel(aName), size: 'xs', color: '#334155', flex: 3 },
+            { type: 'text', text: formatMoneyAmount(summary.accountExpenseTHB[aName], 'THB'), size: 'xs', weight: 'bold', color: aName.toLowerCase() === 'company' ? '#4f46e5' : '#0f172a', align: 'end', flex: 2 }
+          ]
+        });
+      }
+      bodyContents.push({
+        type: 'box',
+        layout: 'vertical',
+        margin: 'md',
+        backgroundColor: '#eef2ff',
+        cornerRadius: 'md',
+        paddingAll: '10px',
+        contents: accRows
+      });
+    }
+  }
+
+  // Pending Reimbursement alert box
+  if ((summary.pendingClaimCount || 0) > 0) {
+    bodyContents.push({
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'md',
+      backgroundColor: '#fef3c7',
+      cornerRadius: 'md',
+      paddingAll: '10px',
+      contents: [
+        { type: 'text', text: '⏳ รอเบิกคืน (' + summary.pendingClaimCount + ' รายการ)', size: 'xs', color: '#92400e', weight: 'bold', flex: 3 },
+        { type: 'text', text: formatMoneyAmount(summary.pendingClaimTHB, 'THB'), size: 'xs', weight: 'bold', color: '#b45309', align: 'end', flex: 2 }
+      ]
+    });
+  }
+
   if (catBoxes.length > 0) {
     bodyContents.push({
       type: 'box',
@@ -586,6 +658,128 @@ function buildSummaryFlex(summary, config) {
             action: {
               type: 'uri',
               label: '📊 เปิดดู Live Dashboard',
+              uri: webAppUrl
+            },
+            style: 'primary',
+            color: '#0f172a',
+            height: 'sm'
+          }
+        ]
+      }
+    }
+  };
+}
+
+function buildPendingClaimsFlex(pendingData, config) {
+  const rate = pendingData.rate || (config && config.MYR_TO_THB_RATE) || 7.70;
+  const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+
+  const itemBoxes = [];
+  const sampleItems = (pendingData.items || []).slice(0, 6);
+  for (var i = 0; i < sampleItems.length; i++) {
+    var it = sampleItems[i];
+    itemBoxes.push({
+      type: 'box',
+      layout: 'horizontal',
+      margin: i === 0 ? 'none' : 'xs',
+      contents: [
+        { type: 'text', text: '• ' + String(it.merchant || '-').substring(0, 18), size: 'xs', color: '#1e293b', flex: 3 },
+        { type: 'text', text: formatMoneyAmount(it.amount, it.currency), size: 'xs', weight: 'bold', color: '#b45309', align: 'end', flex: 2 }
+      ]
+    });
+  }
+
+  const bodyContents = [
+    {
+      type: 'box',
+      layout: 'horizontal',
+      backgroundColor: '#fef3c7',
+      cornerRadius: 'md',
+      paddingAll: '12px',
+      contents: [
+        { type: 'text', text: 'รวมยอดรอเบิกคืน', size: 'sm', weight: 'bold', color: '#92400e', gravity: 'center' },
+        { type: 'text', text: (pendingData.myrTotal > 0 ? '≈ ' : '') + formatMoneyAmount(pendingData.totalTHB, 'THB'), size: 'md', weight: 'bold', color: '#b45309', align: 'end' }
+      ]
+    }
+  ];
+
+  if (pendingData.thbTotal > 0 || pendingData.myrTotal > 0) {
+    const splitLine = '🇹🇭 ' + formatMoneyAmount(pendingData.thbTotal, 'THB') + ' | 🇲🇾 ' + formatMoneyAmount(pendingData.myrTotal, 'MYR') + ' (เรท ' + rate + ')';
+    bodyContents.push({
+      type: 'text',
+      text: splitLine,
+      size: 'xxs',
+      color: '#64748b',
+      align: 'end',
+      margin: 'xs'
+    });
+  }
+
+  if (itemBoxes.length > 0) {
+    bodyContents.push({
+      type: 'box',
+      layout: 'vertical',
+      margin: 'md',
+      contents: [
+        { type: 'text', text: 'รายการรอเบิกล่าสุด:', size: 'xs', color: '#64748b', weight: 'bold', margin: 'xs' },
+        { type: 'box', layout: 'vertical', margin: 'xs', contents: itemBoxes }
+      ]
+    });
+    if (pendingData.count > sampleItems.length) {
+      bodyContents.push({
+        type: 'text',
+        text: '...และอีก ' + (pendingData.count - sampleItems.length) + ' รายการใน Dashboard',
+        size: 'xxs',
+        color: '#94a3b8',
+        align: 'center',
+        margin: 'xs'
+      });
+    }
+  } else {
+    bodyContents.push({
+      type: 'box',
+      layout: 'vertical',
+      margin: 'md',
+      contents: [
+        { type: 'text', text: '🎉 ไม่มีรายการค้างรอเบิกคืนในขณะนี้ครับ', size: 'xs', color: '#10b981', align: 'center', weight: 'bold' }
+      ]
+    });
+  }
+
+  return {
+    type: 'flex',
+    altText: '⏳ สรุปรายการรอเบิกคืน: ' + pendingData.count + ' รายการ (' + formatMoneyAmount(pendingData.totalTHB, 'THB') + ')',
+    contents: {
+      type: 'bubble',
+      size: 'mega',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#78350f',
+        paddingAll: '16px',
+        contents: [
+          { type: 'text', text: 'REIMBURSEMENT TRACKER', color: '#fcd34d', size: 'xxs', weight: 'bold' },
+          { type: 'text', text: '⏳ สรุปรายการรอเบิกเงินคืน', color: '#ffffff', size: 'md', weight: 'bold', margin: 'xs' },
+          { type: 'text', text: 'ทั้งหมด ' + (pendingData.count || 0) + ' รายการที่ยังไม่ได้เบิก', color: '#fde68a', size: 'xs', margin: 'xs' }
+        ]
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        paddingAll: '16px',
+        contents: bodyContents
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        paddingAll: '12px',
+        backgroundColor: '#f8fafc',
+        contents: [
+          {
+            type: 'button',
+            action: {
+              type: 'uri',
+              label: '📊 เปิดดูและส่งเบิกใน Dashboard',
               uri: webAppUrl
             },
             style: 'primary',

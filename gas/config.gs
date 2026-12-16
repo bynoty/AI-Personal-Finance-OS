@@ -13,6 +13,7 @@ function getConfig() {
   }
 
   const defaultCurrency = normalizeCurrency(props.getProperty('DEFAULT_CURRENCY'), 'THB');
+  const defaultAccount = String(props.getProperty('DEFAULT_ACCOUNT') || 'Personal').trim() || 'Personal';
   const rateRaw = parseFloat(props.getProperty('MYR_TO_THB_RATE'));
   const myrToThbRate = (!isNaN(rateRaw) && rateRaw > 0) ? rateRaw : 7.70;
 
@@ -25,6 +26,7 @@ function getConfig() {
     TIMEZONE: props.getProperty('TIMEZONE') || 'Asia/Bangkok',
     CURRENCY: props.getProperty('CURRENCY') || '฿',
     DEFAULT_CURRENCY: defaultCurrency,
+    DEFAULT_ACCOUNT: defaultAccount,
     MYR_TO_THB_RATE: myrToThbRate
   };
 }
@@ -103,8 +105,41 @@ function getCurrencySettingsWeb() {
   const cfg = getConfig();
   return {
     defaultCurrency: cfg.DEFAULT_CURRENCY,
+    defaultAccount: cfg.DEFAULT_ACCOUNT,
     myrToThbRate: cfg.MYR_TO_THB_RATE
   };
+}
+
+function setDefaultAccountMode(accName) {
+  const clean = String(accName || 'Personal').trim() || 'Personal';
+  PropertiesService.getScriptProperties().setProperty('DEFAULT_ACCOUNT', clean);
+  return { success: true, defaultAccount: clean };
+}
+
+function normalizeClaimStatus(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s || s === 'none' || s === '-' || s === 'ไม่ต้องเบิก' || s === 'n/a') return '';
+  if (/(?:pending|รอเบิก|wait|unclaimed|เบิกคืน|claim\b)/i.test(s) && s.indexOf('claimed') === -1 && s.indexOf('เบิกแล้ว') === -1) {
+    return 'Pending';
+  }
+  if (/(?:claimed|เบิกแล้ว|reimbursed|paid|done|เสร็จ)/i.test(s)) {
+    return 'Claimed';
+  }
+  return '';
+}
+
+function getClaimStatusLabel(status) {
+  const norm = normalizeClaimStatus(status);
+  if (norm === 'Pending') return '⏳ รอเบิก';
+  if (norm === 'Claimed') return '✅ เบิกแล้ว';
+  return '-';
+}
+
+function getAccountDisplayLabel(accName) {
+  const clean = String(accName || 'Personal').trim() || 'Personal';
+  if (clean.toLowerCase() === 'personal') return '👤 Personal';
+  if (clean.toLowerCase() === 'company') return '🏢 Company';
+  return '🗂️ ' + clean;
 }
 
 function setScriptProperties(configObj) {

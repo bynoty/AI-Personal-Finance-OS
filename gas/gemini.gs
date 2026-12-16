@@ -174,6 +174,7 @@ function parseTextLocalRules(text) {
 
   const cfg = getConfig();
   const defaultCurrency = cfg.DEFAULT_CURRENCY || 'THB';
+  const defaultAccount = cfg.DEFAULT_ACCOUNT || 'Personal';
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
   const results = [];
 
@@ -182,6 +183,26 @@ function parseTextLocalRules(text) {
     let cleanPart = part;
     let explicitCurrency = null;
     let explicitPayment = null;
+    let explicitAccount = null;
+    let explicitClaim = undefined;
+
+    // Detect & strip optional claim tags at end ("รอเบิก", "เบิกแล้ว")
+    if (/(?:^|\s)(?:รอเบิก|เบิกคืน|pending)\s*$/i.test(cleanPart)) {
+      explicitClaim = 'Pending';
+      cleanPart = cleanPart.replace(/\s*(?:รอเบิก|เบิกคืน|pending)\s*$/i, '').trim();
+    } else if (/(?:^|\s)(?:เบิกแล้ว|claimed)\s*$/i.test(cleanPart)) {
+      explicitClaim = 'Claimed';
+      cleanPart = cleanPart.replace(/\s*(?:เบิกแล้ว|claimed)\s*$/i, '').trim();
+    }
+
+    // Detect & strip optional account tags at end ("บริษัท", "ส่วนกลาง", "company", "ส่วนตัว", "personal")
+    if (/(?:^|\s)(?:บริษัท|ส่วนกลาง|ออฟฟิศ|company|office|corp)\s*$/i.test(cleanPart)) {
+      explicitAccount = 'Company';
+      cleanPart = cleanPart.replace(/\s*(?:บริษัท|ส่วนกลาง|ออฟฟิศ|company|office|corp)\s*$/i, '').trim();
+    } else if (/(?:^|\s)(?:ส่วนตัว|personal|private)\s*$/i.test(cleanPart)) {
+      explicitAccount = 'Personal';
+      cleanPart = cleanPart.replace(/\s*(?:ส่วนตัว|personal|private)\s*$/i, '').trim();
+    }
 
     // Detect & strip optional payment tags at start/end (e.g. "Lotus 1250 บัตร", "ZUS 13.8 RM credit", "ข้าว 60 เงินสด", "7-11 66 tng")
     if (/(?:^|\s)(?:บัตรเครดิต|รูดบัตร|บัตร|credit\s*card|credit|visa|mastercard|card|\bcc\b)\s*$/i.test(cleanPart)) {
@@ -255,6 +276,10 @@ function parseTextLocalRules(text) {
     const catInfo = categorizeByKeywords(merchant, explicitType);
     const resolvedCurrency = explicitCurrency || defaultCurrency;
     const defaultPay = explicitPayment || normalizePaymentMethod(catInfo.paymentMethod, catInfo.wallet, resolvedCurrency === 'MYR' ? 'Cash' : 'Transfer');
+    const resolvedAccount = explicitAccount || defaultAccount;
+    const resolvedClaim = explicitClaim !== undefined
+      ? explicitClaim
+      : (resolvedAccount.toLowerCase() === 'company' && catInfo.type !== 'Income' ? 'Pending' : '');
 
     results.push({
       type: catInfo.type,
@@ -266,7 +291,9 @@ function parseTextLocalRules(text) {
       date: today,
       description: part,
       source: 'GAS-Rule',
-      currency: resolvedCurrency
+      currency: resolvedCurrency,
+      account: resolvedAccount,
+      claimStatus: resolvedClaim
     });
   }
 
@@ -385,8 +412,9 @@ function parseQuickEntryWithGemini(text, apiKey) {
   const modelsToTry = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
   const cfg = getConfig();
   const defaultCurr = cfg.DEFAULT_CURRENCY || 'THB';
+  const defaultAcc = cfg.DEFAULT_ACCOUNT || 'Personal';
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  const prompt = 'Current Date: ' + today + '. Default Currency: ' + defaultCurr + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), currency ("MYR" if RM/MYR/Ringgit/ริงกิต is mentioned, "THB" if ฿/THB/Baht/บาท is mentioned, otherwise "' + defaultCurr + '"), merchant, category, paymentMethod ("Credit Card" if credit/visa/mastercard/card/บัตรเครดิต/รูดบัตร/บัตร is mentioned, "Cash" if cash/เงินสด/สด is mentioned, "E-Wallet" if TnG/TrueMoney/GrabPay/wallet is mentioned, "Transfer" if PromptPay/โอน/QR/bank is mentioned, otherwise "Cash"), wallet (same as paymentMethod), date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
+  const prompt = 'Current Date: ' + today + '. Default Currency: ' + defaultCurr + '. Default Account: ' + defaultAcc + '. Parse this text input into an array of transaction JSON objects. Input text: ' + text + '. Extract fields: type (Income|Expense), amount (number), currency ("MYR" if RM/MYR/Ringgit/ริงกิต is mentioned, "THB" if ฿/THB/Baht/บาท is mentioned, otherwise "' + defaultCurr + '"), account ("Company" if บริษัท/ส่วนกลาง/company/office is mentioned, "Personal" if ส่วนตัว/personal is mentioned, otherwise "' + defaultAcc + '"), claimStatus ("Pending" if รอเบิก/เบิกคืน or Company expense, "Claimed" if เบิกแล้ว, otherwise ""), merchant, category, paymentMethod ("Credit Card" if credit/visa/mastercard/card/บัตรเครดิต/รูดบัตร/บัตร is mentioned, "Cash" if cash/เงินสด/สด is mentioned, "E-Wallet" if TnG/TrueMoney/GrabPay/wallet is mentioned, "Transfer" if PromptPay/โอน/QR/bank is mentioned, otherwise "Cash"), wallet (same as paymentMethod), date (YYYY-MM-DD), description. Use ' + today + ' as the default date if the user text does not explicitly specify a different date. If merchant is not a specific shop name, use the item or expense name (such as Coffee, Taxi, Lunch) as merchant. Never return null or empty for merchant. Return JSON array ONLY.';
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
@@ -418,6 +446,12 @@ function parseQuickEntryWithGemini(text, apiKey) {
             const stdP = normalizePaymentMethod(arr[i].paymentMethod, arr[i].wallet, 'Cash');
             arr[i].paymentMethod = stdP;
             arr[i].wallet = stdP;
+            arr[i].account = resolveAccountName(arr[i].account, null, defaultAcc);
+            if (arr[i].claimStatus !== undefined) {
+              arr[i].claimStatus = normalizeClaimStatus(arr[i].claimStatus);
+            } else if (arr[i].account.toLowerCase() === 'company' && arr[i].type !== 'Income') {
+              arr[i].claimStatus = 'Pending';
+            }
           }
         }
         return arr;

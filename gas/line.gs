@@ -27,6 +27,10 @@ function handleLineEvent(event) {
         }
 
         receiptData.attachmentUrl = imageUrl;
+        receiptData.account = config.DEFAULT_ACCOUNT || 'Personal';
+        if (receiptData.account.toLowerCase() === 'company' && receiptData.type !== 'Income') {
+          receiptData.claimStatus = 'Pending';
+        }
         saveTransactionToSheet(receiptData);
         
         try {
@@ -92,20 +96,87 @@ function handleLineEvent(event) {
 
       if (['mode', 'โหมด', 'สกุลเงิน', 'currency', 'rate', 'เรท'].indexOf(lower) !== -1) {
         const currFlag = config.DEFAULT_CURRENCY === 'MYR' ? '🇲🇾 RM (MYR)' : '🇹🇭 บาท (THB)';
+        const accLabel = getAccountDisplayLabel(config.DEFAULT_ACCOUNT);
         replyLineMessage(
           replyToken,
-          '💱 ตั้งค่าสกุลเงินปัจจุบัน\n\n' +
-          '• โหมดเริ่มต้น: ' + currFlag + '\n' +
+          '⚙️ ตั้งค่าปัจจุบัน\n\n' +
+          '• บัญชีหลัก: ' + accLabel + '\n' +
+          '• สกุลเงินหลัก: ' + currFlag + '\n' +
           '• อัตราแลกเปลี่ยน: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿\n\n' +
           '📌 คำสั่งเปลี่ยนค่า:\n' +
-          '• พิมพ์ "mode rm" เพื่อสลับเป็นโหมดมาเลย์\n' +
-          '• พิมพ์ "mode thb" เพื่อสลับเป็นโหมดไทย\n' +
-          '• พิมพ์ "rate 7.75" เพื่อปรับอัตราแลกเปลี่ยน'
+          '• "acc company" / "acc personal" สลับบัญชี\n' +
+          '• "mode rm" / "mode thb" สลับประเทศ\n' +
+          '• "rate 8.20" ปรับอัตราแลกเปลี่ยน'
         );
         return;
       }
 
-      // Command 1: Financial Summary ('สรุปวันนี้', 'สรุปเดือนนี้', 'สรุปบัตรเครดิต', 'สรุปเงินสด')
+      // Command 0.5: Account Mode Switching ('acc company', 'acc personal', 'acc <name>', 'บัญชี')
+      const isAccCompany = ['acc company', 'บัญชีบริษัท', 'บัญชีส่วนกลาง', 'โหมดบริษัท', 'โหมดส่วนกลาง', 'company mode'].indexOf(lower) !== -1;
+      const isAccPersonal = ['acc personal', 'บัญชีส่วนตัว', 'โหมดส่วนตัว', 'personal mode'].indexOf(lower) !== -1;
+      const customAccMatch = text.match(/^(?:acc|account|บัญชี)\s+(.+)$/i);
+
+      if (isAccCompany || isAccPersonal || customAccMatch) {
+        const accounts = getAccountsWeb();
+        let targetRaw = isAccCompany ? 'Company' : (isAccPersonal ? 'Personal' : customAccMatch[1].trim());
+        const resolved = resolveAccountName(targetRaw, accounts, '');
+        const found = accounts.find(function(a) { return a.name.toLowerCase() === resolved.toLowerCase(); });
+
+        if (!found) {
+          const namesList = accounts.map(function(a) { return '• ' + a.icon + ' ' + a.name; }).join('\n');
+          replyLineMessage(replyToken, '❌ ไม่พบบัญชี "' + targetRaw + '"\n\nบัญชีที่มีตอนนี้:\n' + namesList + '\n\n💡 สามารถกดปุ่ม "+ เพิ่มบัญชี" ใน Live Dashboard ได้เลยครับ');
+          return;
+        }
+
+        setDefaultAccountMode(found.name);
+        const claimNote = found.name.toLowerCase() === 'company'
+          ? '\n🧾 รายจ่ายที่ส่งเข้ามาจะติดสถานะ "⏳ รอเบิก" ให้อัตโนมัติครับ'
+          : '';
+        replyLineMessage(
+          replyToken,
+          '🗂️ สลับบัญชีหลักเรียบร้อยแล้ว!\n\n' +
+          '📍 บัญชีปัจจุบัน: ' + found.icon + ' ' + found.name + ' (' + found.label + ')' + claimNote + '\n' +
+          '✨ สลิปและข้อความหลังจากนี้จะบันทึกเข้าบัญชีนี้ทันที\n' +
+          '💡 พิมพ์ "acc personal" หรือ "acc company" เพื่อสลับกลับได้ตลอดเวลา'
+        );
+        return;
+      }
+
+      if (['acc', 'account', 'accounts', 'บัญชี'].indexOf(lower) !== -1) {
+        const accounts = getAccountsWeb();
+        const listText = accounts.map(function(a) {
+          const active = a.name.toLowerCase() === (config.DEFAULT_ACCOUNT || 'Personal').toLowerCase() ? ' ✅ (ใช้อยู่)' : '';
+          return '• ' + a.icon + ' ' + a.name + active;
+        }).join('\n');
+        replyLineMessage(
+          replyToken,
+          '🗂️ รายชื่อบัญชีทั้งหมด:\n' + listText + '\n\n📌 พิมพ์ "acc company" หรือ "acc personal" เพื่อสลับบัญชีหลักครับ'
+        );
+        return;
+      }
+
+      // Command 1: Financial Summary ('สรุปวันนี้', 'สรุปเดือนนี้', 'สรุปบัตรเครดิต', 'สรุปเงินสด', 'สรุปบริษัท', 'สรุปส่วนตัว', 'สรุปรอเบิก')
+      const isPendingClaimsCmd = [
+        'สรุปรอเบิก', 'รอเบิก', 'เบิกเงิน', 'ยอดรอเบิก', 'เบิกคืน', 'pending', 'claims', 'reimburse'
+      ].indexOf(lower) !== -1;
+
+      if (isPendingClaimsCmd) {
+        const pendingData = getPendingClaimsSummary();
+        try {
+          const flexMsg = buildPendingClaimsFlex(pendingData, config);
+          replyLineMessage(replyToken, flexMsg);
+        } catch (pErr) {
+          replyLineMessage(replyToken, '⏳ สรุปรายการรอเบิกคืน: ' + pendingData.count + ' รายการ (รวม ≈ ' + formatMoneyAmount(pendingData.totalTHB, 'THB') + ')');
+        }
+        return;
+      }
+
+      const isSummaryCompany = [
+        'สรุปบริษัท', 'สรุปส่วนกลาง', 'ยอดบริษัท', 'ยอดส่วนกลาง', 'summary company', 'company'
+      ].indexOf(lower) !== -1;
+      const isSummaryPersonal = [
+        'สรุปส่วนตัว', 'ยอดส่วนตัว', 'summary personal', 'personal'
+      ].indexOf(lower) !== -1;
       const isSummaryCredit = [
         'สรุปบัตร', 'สรุปบัตรเครดิต', 'บัตรเครดิต', 'ยอดบัตร', 'ยอดบัตรเครดิต', 'credit', 'summary credit'
       ].indexOf(lower) !== -1;
@@ -119,10 +190,11 @@ function handleLineEvent(event) {
         'สรุปเดือนนี้', 'เดือนนี้', 'month', 'this month', 'สรุปเดือน', 'summary month', 'สรุป', 'summary', 'สรุปยอด', 'สรุปค่าใช้จ่าย'
       ].indexOf(lower) !== -1;
 
-      if (isSummaryToday || isSummaryMonth || isSummaryCredit || isSummaryCash) {
+      if (isSummaryToday || isSummaryMonth || isSummaryCredit || isSummaryCash || isSummaryCompany || isSummaryPersonal) {
         const period = isSummaryToday ? 'today' : 'month';
         const payFilter = isSummaryCredit ? 'Credit Card' : (isSummaryCash ? 'Cash' : '');
-        const summary = getFinancialSummary(period, payFilter);
+        const accFilter = isSummaryCompany ? 'Company' : (isSummaryPersonal ? 'Personal' : '');
+        const summary = getFinancialSummary(period, payFilter, accFilter);
         try {
           const flexMsg = buildSummaryFlex(summary, config);
           replyLineMessage(replyToken, flexMsg);
@@ -165,16 +237,16 @@ function handleLineEvent(event) {
       // Command 3: Help & Greetings (Prevents recording 0 amount into sheet)
       if (['help', 'วิธีใช้', 'เมนู', 'menu', 'คำสั่ง', 'ทดสอบ', 'test', 'สวัสดี', 'hello', 'hi'].indexOf(lower) !== -1) {
         const currFlag = config.DEFAULT_CURRENCY === 'MYR' ? '🇲🇾 RM' : '🇹🇭 THB';
-        const helpMsg = '👋 สวัสดีครับ! ผมคือ AI บอทผู้ช่วยบันทึกการเงิน 2 ประเทศ (🇹🇭/🇲🇾)\n' +
-          'โหมดปัจจุบัน: ' + currFlag + ' | เรท: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿\n\n' +
+        const accLabel = getAccountDisplayLabel(config.DEFAULT_ACCOUNT);
+        const helpMsg = '👋 สวัสดีครับ! ผมคือ AI บอทผู้ช่วยบันทึกการเงิน 2 ประเทศ + แยกบัญชี\n' +
+          'บัญชี: ' + accLabel + ' | โหมด: ' + currFlag + ' | เรท: ' + config.MYR_TO_THB_RATE + ' ฿\n\n' +
           '📌 คำสั่งที่ใช้งานได้:\n' +
-          '1. บันทึกรายจ่าย: "กาแฟ 65" หรือระบุสกุล/ช่องทาง "Lotus 1250 บัตร", "ZUS 13.8 RM เงินสด"\n' +
-          '2. บันทึกหลายรายการ: "เติมเงิน 30 RM, ข้าว 60 บาท"\n' +
-          '3. บันทึกรายรับ: "+เงินเดือน 50000" หรือ "+โบนัส 1500 RM"\n' +
-          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย AI แยก RM/THB และ Cash/Credit ให้อัตโนมัติ\n' +
-          '5. สลับโหมดประเทศ: พิมพ์ "mode rm" / "mode thb" / "rate 8.20"\n' +
-          '6. ดูสรุปยอดเงิน: "สรุปวันนี้", "สรุปเดือนนี้", "สรุปบัตรเครดิต", "สรุปเงินสด"\n' +
-          '7. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
+          '1. บันทึกรายจ่าย: "กาแฟ 65" หรือระบุบัญชี/ช่องทาง "Grab 180 บริษัท", "Lotus 1250 บัตร"\n' +
+          '2. สลับบัญชีหลัก: "acc company" / "acc personal" / "บัญชี"\n' +
+          '3. สลับประเทศ & เรท: "mode rm" / "mode thb" / "rate 8.20"\n' +
+          '4. สแกนสลิป/ใบเสร็จ: ถ่ายรูปส่งมาได้เลย AI แยกสกุลเงินและ Cash/Credit ให้อัตโนมัติ\n' +
+          '5. ดูสรุปยอดเงิน: "สรุปวันนี้", "สรุปเดือนนี้", "สรุปบริษัท", "สรุปส่วนตัว", "สรุปบัตรเครดิต", "สรุปเงินสด", "รอเบิก"\n' +
+          '6. เปิดดู Dashboard: พิมพ์ "link" หรือ "dashboard" ครับ!';
         replyLineMessage(replyToken, helpMsg);
         return;
       }

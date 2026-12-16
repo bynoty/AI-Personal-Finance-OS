@@ -32,6 +32,8 @@ function getAllTransactions() {
 
     const rawCurrency = String(row[19] || '').trim();
     const currency = rawCurrency ? normalizeCurrency(rawCurrency, 'THB') : 'THB';
+    const account = String(row[20] || '').trim() || 'Personal';
+    const claimStatus = normalizeClaimStatus(row[21]);
 
     transactions.push({
       id: String(row[0] || '').trim(),
@@ -54,7 +56,9 @@ function getAllTransactions() {
       source: String(row[17] || 'LINE').trim(),
       createdAt: String(row[18] || '').trim(),
       currency: currency,
-      currencyTagged: Boolean(rawCurrency)
+      currencyTagged: Boolean(rawCurrency),
+      account: account,
+      claimStatus: claimStatus
     });
   }
 
@@ -65,9 +69,10 @@ function getAllTransactions() {
  * Calculate multi-currency financial summary for 'today' or 'month'
  * @param {string} period - 'today' or 'month'
  * @param {string} [paymentFilter] - optional normalized payment method ('Cash', 'Credit Card', 'Transfer', 'E-Wallet')
- * @returns {object} Summary data with THB, MYR, payment breakdown, and combined THB-equivalent totals
+ * @param {string} [accountFilter] - optional account name ('Personal', 'Company', or custom)
+ * @returns {object} Summary data with THB, MYR, payment, account, and pending claim breakdown
  */
-function getFinancialSummary(period, paymentFilter) {
+function getFinancialSummary(period, paymentFilter, accountFilter) {
   const config = getConfig();
   const allTx = getAllTransactions();
   const now = new Date();
@@ -76,6 +81,7 @@ function getFinancialSummary(period, paymentFilter) {
   const currency = config.CURRENCY || '฿';
   const rate = config.MYR_TO_THB_RATE || 7.70;
   const targetPayment = paymentFilter ? normalizePaymentMethod(paymentFilter, '', '') : '';
+  const targetAccount = accountFilter ? String(accountFilter).trim() : '';
 
   let thbIncome = 0;
   let thbExpense = 0;
@@ -85,9 +91,13 @@ function getFinancialSummary(period, paymentFilter) {
   let myrExpense = 0;
   let myrCount = 0;
 
+  let pendingClaimTHB = 0;
+  let pendingClaimCount = 0;
+
   let count = 0;
   const catMap = {};
   const paymentExpenseTHB = { 'Cash': 0, 'Credit Card': 0, 'Transfer': 0, 'E-Wallet': 0 };
+  const accountExpenseTHB = {};
 
   for (let i = 0; i < allTx.length; i++) {
     const tx = allTx[i];
@@ -97,6 +107,8 @@ function getFinancialSummary(period, paymentFilter) {
     let match = false;
     if (period === 'today') {
       match = (txDate === todayStr || txDate.indexOf(todayStr) === 0);
+    } else if (period === 'all') {
+      match = true;
     } else {
       match = (txDate.indexOf(currentMonthStr) === 0);
     }
@@ -104,6 +116,9 @@ function getFinancialSummary(period, paymentFilter) {
 
     const txPaymentGroup = normalizePaymentMethod(tx.paymentMethod, tx.wallet, 'Cash');
     if (targetPayment && txPaymentGroup !== targetPayment) continue;
+
+    const txAccount = String(tx.account || 'Personal').trim() || 'Personal';
+    if (targetAccount && txAccount.toLowerCase() !== targetAccount.toLowerCase()) continue;
 
     count++;
     const amt = Number(tx.amount) || Number(tx.total) || 0;
@@ -120,8 +135,14 @@ function getFinancialSummary(period, paymentFilter) {
       else thbExpense += amt;
     }
 
+    if (tx.claimStatus === 'Pending') {
+      pendingClaimTHB += amtTHB;
+      pendingClaimCount++;
+    }
+
     if (tx.type !== 'Income') {
       paymentExpenseTHB[txPaymentGroup] = (paymentExpenseTHB[txPaymentGroup] || 0) + amtTHB;
+      accountExpenseTHB[txAccount] = (accountExpenseTHB[txAccount] || 0) + amtTHB;
       const cat = tx.category || 'General';
       if (!catMap[cat]) catMap[cat] = { amountTHB: 0, thb: 0, myr: 0 };
       catMap[cat].amountTHB += amtTHB;
@@ -144,9 +165,15 @@ function getFinancialSummary(period, paymentFilter) {
   }
   categories.sort(function(a, b) { return b.amount - a.amount; });
 
+  const roundedAccountMap = {};
+  for (const acc in accountExpenseTHB) {
+    roundedAccountMap[acc] = Math.round(accountExpenseTHB[acc] * 100) / 100;
+  }
+
   return {
     period: period,
     paymentFilter: targetPayment || '',
+    accountFilter: targetAccount || '',
     dateStr: period === 'today' ? todayStr : currentMonthStr,
     currency: currency,
     rate: rate,
@@ -167,7 +194,48 @@ function getFinancialSummary(period, paymentFilter) {
       'Transfer': Math.round(paymentExpenseTHB['Transfer'] * 100) / 100,
       'E-Wallet': Math.round(paymentExpenseTHB['E-Wallet'] * 100) / 100
     },
+    accountExpenseTHB: roundedAccountMap,
+    pendingClaimTHB: Math.round(pendingClaimTHB * 100) / 100,
+    pendingClaimCount: pendingClaimCount,
     count: count,
     categories: categories
+  };
+}
+
+/**
+ * Get all transactions currently marked 'Pending' (รอเบิก) across all dates
+ */
+function getPendingClaimsSummary() {
+  const config = getConfig();
+  const rate = config.MYR_TO_THB_RATE || 7.70;
+  const allTx = getAllTransactions();
+  let thbTotal = 0;
+  let myrTotal = 0;
+  const items = [];
+
+  for (let i = 0; i < allTx.length; i++) {
+    const tx = allTx[i];
+    if (tx.claimStatus !== 'Pending') continue;
+    const amt = Number(tx.amount) || Number(tx.total) || 0;
+    const curr = normalizeCurrency(tx.currency, 'THB');
+    if (curr === 'MYR') myrTotal += amt;
+    else thbTotal += amt;
+    items.push({
+      id: tx.id,
+      date: tx.date,
+      merchant: tx.merchant,
+      amount: amt,
+      currency: curr,
+      account: tx.account || 'Company'
+    });
+  }
+
+  return {
+    rate: rate,
+    count: items.length,
+    thbTotal: Math.round(thbTotal * 100) / 100,
+    myrTotal: Math.round(myrTotal * 100) / 100,
+    totalTHB: Math.round((thbTotal + myrTotal * rate) * 100) / 100,
+    items: items
   };
 }

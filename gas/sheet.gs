@@ -9,13 +9,19 @@ function ensureSheetsStructure(ss) {
     txSheet.appendRow([
       'ID', 'Date', 'Time', 'Type', 'Amount', 'Merchant', 'Branch', 
       'Category', 'Wallet', 'Payment Method', 'Description', 'Remark', 
-      'Subtotal', 'Discount', 'VAT', 'Total', 'Attachment URL', 'Source', 'Created At', 'Currency'
+      'Subtotal', 'Discount', 'VAT', 'Total', 'Attachment URL', 'Source', 'Created At', 'Currency',
+      'Account', 'Claim Status'
     ]);
   } else {
-    // Ensure backwards-compatible Column 20 (T) Currency header exists
-    const col20Header = String(txSheet.getRange(1, 20).getValue() || '').trim();
-    if (!col20Header) {
+    // Ensure backwards-compatible Columns 20 (Currency), 21 (Account), 22 (Claim Status) headers exist
+    if (!String(txSheet.getRange(1, 20).getValue() || '').trim()) {
       txSheet.getRange(1, 20).setValue('Currency');
+    }
+    if (!String(txSheet.getRange(1, 21).getValue() || '').trim()) {
+      txSheet.getRange(1, 21).setValue('Account');
+    }
+    if (!String(txSheet.getRange(1, 22).getValue() || '').trim()) {
+      txSheet.getRange(1, 22).setValue('Claim Status');
     }
   }
 
@@ -26,6 +32,103 @@ function ensureSheetsStructure(ss) {
       'Transaction ID', 'Merchant', 'Date', 'Item Name', 'Qty', 'Unit Price', 'Amount'
     ]);
   }
+
+  let accSheet = ss.getSheetByName('Accounts');
+  if (!accSheet) {
+    accSheet = ss.insertSheet('Accounts');
+    accSheet.appendRow(['Name', 'Label', 'Icon', 'Color', 'BudgetTHB', 'BudgetMYR']);
+    accSheet.appendRow(['Personal', 'ส่วนตัว (Personal)', '👤', 'slate', 25000, 3500]);
+    accSheet.appendRow(['Company', 'ส่วนกลาง (Company)', '🏢', 'indigo', 50000, 6000]);
+  }
+}
+
+function getAccountsWeb() {
+  const fallback = [
+    { name: 'Personal', label: 'ส่วนตัว (Personal)', icon: '👤', color: 'slate', budgetTHB: 25000, budgetMYR: 3500 },
+    { name: 'Company', label: 'ส่วนกลาง (Company)', icon: '🏢', color: 'indigo', budgetTHB: 50000, budgetMYR: 6000 }
+  ];
+  try {
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) return fallback;
+
+    ensureSheetsStructure(ss);
+    const accSheet = ss.getSheetByName('Accounts');
+    if (!accSheet) return fallback;
+
+    const rows = accSheet.getDataRange().getDisplayValues();
+    if (rows.length <= 1) return fallback;
+
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const name = String(rows[i][0] || '').trim();
+      if (!name) continue;
+      list.push({
+        name: name,
+        label: String(rows[i][1] || name).trim(),
+        icon: String(rows[i][2] || '🗂️').trim(),
+        color: String(rows[i][3] || 'emerald').trim(),
+        budgetTHB: parseFloat(String(rows[i][4] || '25000').replace(/,/g, '')) || 25000,
+        budgetMYR: parseFloat(String(rows[i][5] || '3500').replace(/,/g, '')) || 3500
+      });
+    }
+    return list.length > 0 ? list : fallback;
+  } catch (err) {
+    Logger.log('getAccountsWeb error: ' + err.toString());
+    return fallback;
+  }
+}
+
+function addAccountWeb(name, label, icon) {
+  try {
+    const cleanName = String(name || '').trim().substring(0, 30);
+    if (!cleanName) return { success: false, error: 'กรุณาระบุชื่อบัญชี' };
+
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const existing = getAccountsWeb();
+    for (let i = 0; i < existing.length; i++) {
+      if (existing[i].name.toLowerCase() === cleanName.toLowerCase()) {
+        return { success: false, error: 'มีบัญชี "' + existing[i].name + '" อยู่แล้วครับ' };
+      }
+    }
+
+    const accSheet = ss.getSheetByName('Accounts');
+    const cleanLabel = String(label || cleanName).trim();
+    const cleanIcon = String(icon || '🗂️').trim() || '🗂️';
+    const nextRow = accSheet.getLastRow() + 1;
+    accSheet.getRange(nextRow, 1, 1, 4).setNumberFormat('@');
+    accSheet.getRange(nextRow, 1, 1, 6).setValues([[cleanName, cleanLabel, cleanIcon, 'emerald', 25000, 3500]]);
+    SpreadsheetApp.flush();
+    return { success: true, account: cleanName, accounts: getAccountsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function resolveAccountName(rawInput, accountsList, fallback) {
+  const fb = String(fallback || 'Personal').trim() || 'Personal';
+  const raw = String(rawInput || '').trim();
+  if (!raw) return fb;
+  const lower = raw.toLowerCase();
+
+  if (['personal', 'ส่วนตัว', 'ของตัวเอง', 'private', 'me'].indexOf(lower) !== -1) return 'Personal';
+  if (['company', 'บริษัท', 'ส่วนกลาง', 'ออฟฟิศ', 'office', 'work', 'corp', 'งาน', 'เบิกบริษัท'].indexOf(lower) !== -1) return 'Company';
+
+  const list = Array.isArray(accountsList) && accountsList.length ? accountsList : getAccountsWeb();
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].name.toLowerCase() === lower || list[i].label.toLowerCase() === lower) {
+      return list[i].name;
+    }
+  }
+  return raw;
 }
 
 function normalizeTimeString(t) {
@@ -51,7 +154,7 @@ function applyTextColumnFormats(sheet, startRow, numRows, lastCol) {
     sheet.getRange(startRow, 6, numRows, Math.min(7, lastCol - 5)).setNumberFormat('@');
   }
   if (lastCol >= 17) {
-    sheet.getRange(startRow, 17, numRows, Math.min(4, lastCol - 16)).setNumberFormat('@');
+    sheet.getRange(startRow, 17, numRows, Math.min(6, lastCol - 16)).setNumberFormat('@');
   }
 }
 
@@ -69,12 +172,22 @@ function saveTransactionToSheet(data) {
   const timeStr = normalizeTimeString(rawTime);
   const now = new Date().toISOString();
   const currency = normalizeCurrency(data.currency, config.DEFAULT_CURRENCY);
+  const account = resolveAccountName(data.account, null, config.DEFAULT_ACCOUNT || 'Personal');
+  const txType = data.type || 'Expense';
+
+  // Smart default: Company expenses default to 'Pending' (รอเบิก) unless claimStatus explicitly specified
+  let claimStatus = '';
+  if (data.claimStatus !== undefined && data.claimStatus !== null) {
+    claimStatus = normalizeClaimStatus(data.claimStatus);
+  } else if (account.toLowerCase() === 'company' && txType !== 'Income') {
+    claimStatus = 'Pending';
+  }
 
   const rowValues = [
     txId,
     dateStr,
     timeStr,
-    data.type || 'Expense',
+    txType,
     Number(data.amount || data.total || 0) || 0,
     String(data.merchant || data.description || 'General'),
     String(data.branch || ''),
@@ -90,7 +203,9 @@ function saveTransactionToSheet(data) {
     data.attachmentUrl || '',
     data.source || 'OCR',
     now,
-    currency
+    currency,
+    account,
+    claimStatus
   ];
 
   // Format Date, Time, and Text columns as Plain Text ('@') BEFORE writing
@@ -197,6 +312,14 @@ function updateTransactionWeb(id, data) {
     if (data.currency) {
       ensureSheetsStructure(ss);
       sheet.getRange(rowIndex, 20).setValue(normalizeCurrency(data.currency, 'THB'));
+    }
+    if (data.account) {
+      ensureSheetsStructure(ss);
+      setPlainTextCell(sheet, rowIndex, 21, resolveAccountName(data.account, null, 'Personal'));
+    }
+    if (data.claimStatus !== undefined) {
+      ensureSheetsStructure(ss);
+      setPlainTextCell(sheet, rowIndex, 22, normalizeClaimStatus(data.claimStatus));
     }
 
     return { success: true };
@@ -459,6 +582,77 @@ function updateTransactionPaymentWeb(id, paymentMethod) {
     setPlainTextCell(sheet, rowIndex, 10, normalized);
     SpreadsheetApp.flush();
     return { success: true, paymentMethod: normalized };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+/**
+ * Quick 1-click account switch for a single transaction from Dashboard
+ */
+function updateTransactionAccountWeb(id, account, claimStatus) {
+  try {
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('Transactions');
+    if (!sheet) throw new Error('Transactions sheet not found');
+
+    const rows = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === String(id).trim()) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+    if (rowIndex === -1) throw new Error('Transaction ID not found: ' + id);
+
+    const resolvedAcc = resolveAccountName(account, null, 'Personal');
+    setPlainTextCell(sheet, rowIndex, 21, resolvedAcc);
+    if (claimStatus !== undefined) {
+      setPlainTextCell(sheet, rowIndex, 22, normalizeClaimStatus(claimStatus));
+    }
+    SpreadsheetApp.flush();
+    return { success: true, account: resolvedAcc };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+/**
+ * Quick 1-click reimbursement claim status toggle from Dashboard
+ */
+function updateTransactionClaimWeb(id, claimStatus) {
+  try {
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('Transactions');
+    if (!sheet) throw new Error('Transactions sheet not found');
+
+    const rows = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === String(id).trim()) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+    if (rowIndex === -1) throw new Error('Transaction ID not found: ' + id);
+
+    const normClaim = normalizeClaimStatus(claimStatus);
+    setPlainTextCell(sheet, rowIndex, 22, normClaim);
+    SpreadsheetApp.flush();
+    return { success: true, claimStatus: normClaim };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
   }
