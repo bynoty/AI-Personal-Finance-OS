@@ -188,6 +188,39 @@ function buildReceiptFlex(data, config) {
   };
 }
 
+/**
+ * Build smart LINE Quick Reply pop-up menu bar (max 13 items, each label <= 20 chars)
+ * Adapts account & currency toggle buttons dynamically to current active mode.
+ */
+function buildQuickReplyBar(config) {
+  const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+  const currAcc = String((config && config.DEFAULT_ACCOUNT) || 'Personal').trim().toLowerCase();
+  const currMode = String((config && config.DEFAULT_CURRENCY) || 'THB').trim().toUpperCase();
+
+  const accToggleItem = currAcc === 'company'
+    ? { type: 'action', action: { type: 'message', label: '👤 บัญชีส่วนตัว', text: 'acc personal' } }
+    : { type: 'action', action: { type: 'message', label: '🏢 บัญชีบริษัท', text: 'acc company' } };
+
+  const currToggleItem = currMode === 'MYR'
+    ? { type: 'action', action: { type: 'message', label: '🇹🇭 โหมด THB', text: 'mode thb' } }
+    : { type: 'action', action: { type: 'message', label: '🇲🇾 โหมด RM', text: 'mode rm' } };
+
+  return {
+    items: [
+      { type: 'action', action: { type: 'camera', label: '📸 ถ่ายสลิป' } },
+      { type: 'action', action: { type: 'cameraRoll', label: '🖼️ เลือกรูปสลิป' } },
+      { type: 'action', action: { type: 'message', label: '📅 สรุปวันนี้', text: 'สรุปวันนี้' } },
+      { type: 'action', action: { type: 'message', label: '🗓️ สรุปเดือนนี้', text: 'สรุปเดือนนี้' } },
+      { type: 'action', action: { type: 'message', label: '⏳ ยอดรอเบิก', text: 'รอเบิก' } },
+      { type: 'action', action: { type: 'message', label: '💳 สรุปบัตร', text: 'สรุปบัตรเครดิต' } },
+      { type: 'action', action: { type: 'message', label: '💵 สรุปเงินสด', text: 'สรุปเงินสด' } },
+      accToggleItem,
+      currToggleItem,
+      { type: 'action', action: { type: 'uri', label: '📊 เปิดเว็บ', uri: webAppUrl } }
+    ]
+  };
+}
+
 function buildQuickEntryFlex(items, config) {
   const rate = (config && config.MYR_TO_THB_RATE) || 7.70;
   const defaultCurr = (config && config.DEFAULT_CURRENCY) || 'THB';
@@ -340,6 +373,39 @@ function buildQuickEntryFlex(items, config) {
         ]
       }
     }
+  };
+}
+
+/**
+ * Build smart LINE Quick Reply pop-up menu bar (max 13 items, each label <= 20 chars)
+ * Adapts account & currency toggle buttons dynamically to current active mode.
+ */
+function buildQuickReplyBar(config) {
+  const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+  const currAcc = String((config && config.DEFAULT_ACCOUNT) || 'Personal').trim().toLowerCase();
+  const currMode = String((config && config.DEFAULT_CURRENCY) || 'THB').trim().toUpperCase();
+
+  const accToggleItem = currAcc === 'company'
+    ? { type: 'action', action: { type: 'message', label: '👤 บัญชีส่วนตัว', text: 'acc personal' } }
+    : { type: 'action', action: { type: 'message', label: '🏢 บัญชีบริษัท', text: 'acc company' } };
+
+  const currToggleItem = currMode === 'MYR'
+    ? { type: 'action', action: { type: 'message', label: '🇹🇭 โหมด THB', text: 'mode thb' } }
+    : { type: 'action', action: { type: 'message', label: '🇲🇾 โหมด RM', text: 'mode rm' } };
+
+  return {
+    items: [
+      { type: 'action', action: { type: 'camera', label: '📸 ถ่ายสลิป' } },
+      { type: 'action', action: { type: 'cameraRoll', label: '🖼️ เลือกรูปสลิป' } },
+      { type: 'action', action: { type: 'message', label: '📅 สรุปวันนี้', text: 'สรุปวันนี้' } },
+      { type: 'action', action: { type: 'message', label: '🗓️ สรุปเดือนนี้', text: 'สรุปเดือนนี้' } },
+      { type: 'action', action: { type: 'message', label: '⏳ ยอดรอเบิก', text: 'รอเบิก' } },
+      { type: 'action', action: { type: 'message', label: '💳 สรุปบัตร', text: 'สรุปบัตรเครดิต' } },
+      { type: 'action', action: { type: 'message', label: '💵 สรุปเงินสด', text: 'สรุปเงินสด' } },
+      accToggleItem,
+      currToggleItem,
+      { type: 'action', action: { type: 'uri', label: '📊 เปิดเว็บ', uri: webAppUrl } }
+    ]
   };
 }
 
@@ -670,6 +736,72 @@ function buildSummaryFlex(summary, config) {
   };
 }
 
+/**
+ * Build smart LINE Quick Reply pop-up menu bar (max 13 items, each label <= 20 chars)
+ * Adapts account & currency toggle buttons dynamically to current active mode.
+ */
+function buildQuickReplyBar(config) {
+  const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+  const currAcc = String((config && config.DEFAULT_ACCOUNT) || 'Personal').trim().toLowerCase();
+  const currMode = String((config && config.DEFAULT_CURRENCY) || 'THB').trim().toUpperCase();
+
+  const accToggleItem = currAcc === 'company'
+    ? { type: 'action', action: { type: 'message', label: '👤 บัญชีส่วนตัว', text: 'acc personal' } }
+    : { type: 'action', action: { type: 'message', label: '🏢 บัญชีบริษัท', text: 'acc company' } };
+
+  const currToggleItem = currMode === 'MYR'
+    ? { type: 'action', action: { type: 'message', label: '🇹🇭 โหมด THB', text: 'mode thb' } }
+    : { type: 'action', action: { type: 'message', label: '🇲🇾 โหมด RM', text: 'mode rm' } };
+
+  return {
+    items: [
+      { type: 'action', action: { type: 'camera', label: '📸 ถ่ายสลิป' } },
+      { type: 'action', action: { type: 'cameraRoll', label: '🖼️ เลือกรูปสลิป' } },
+      { type: 'action', action: { type: 'message', label: '📅 สรุปวันนี้', text: 'สรุปวันนี้' } },
+      { type: 'action', action: { type: 'message', label: '🗓️ สรุปเดือนนี้', text: 'สรุปเดือนนี้' } },
+      { type: 'action', action: { type: 'message', label: '⏳ ยอดรอเบิก', text: 'รอเบิก' } },
+      { type: 'action', action: { type: 'message', label: '💳 สรุปบัตร', text: 'สรุปบัตรเครดิต' } },
+      { type: 'action', action: { type: 'message', label: '💵 สรุปเงินสด', text: 'สรุปเงินสด' } },
+      accToggleItem,
+      currToggleItem,
+      { type: 'action', action: { type: 'uri', label: '📊 เปิดเว็บ', uri: webAppUrl } }
+    ]
+  };
+}
+
+/**
+ * Build smart LINE Quick Reply pop-up menu bar (max 13 items, each label <= 20 chars)
+ * Adapts account & currency toggle buttons dynamically to current active mode.
+ */
+function buildQuickReplyBar(config) {
+  const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+  const currAcc = String((config && config.DEFAULT_ACCOUNT) || 'Personal').trim().toLowerCase();
+  const currMode = String((config && config.DEFAULT_CURRENCY) || 'THB').trim().toUpperCase();
+
+  const accToggleItem = currAcc === 'company'
+    ? { type: 'action', action: { type: 'message', label: '👤 บัญชีส่วนตัว', text: 'acc personal' } }
+    : { type: 'action', action: { type: 'message', label: '🏢 บัญชีบริษัท', text: 'acc company' } };
+
+  const currToggleItem = currMode === 'MYR'
+    ? { type: 'action', action: { type: 'message', label: '🇹🇭 โหมด THB', text: 'mode thb' } }
+    : { type: 'action', action: { type: 'message', label: '🇲🇾 โหมด RM', text: 'mode rm' } };
+
+  return {
+    items: [
+      { type: 'action', action: { type: 'camera', label: '📸 ถ่ายสลิป' } },
+      { type: 'action', action: { type: 'cameraRoll', label: '🖼️ เลือกรูปสลิป' } },
+      { type: 'action', action: { type: 'message', label: '📅 สรุปวันนี้', text: 'สรุปวันนี้' } },
+      { type: 'action', action: { type: 'message', label: '🗓️ สรุปเดือนนี้', text: 'สรุปเดือนนี้' } },
+      { type: 'action', action: { type: 'message', label: '⏳ ยอดรอเบิก', text: 'รอเบิก' } },
+      { type: 'action', action: { type: 'message', label: '💳 สรุปบัตร', text: 'สรุปบัตรเครดิต' } },
+      { type: 'action', action: { type: 'message', label: '💵 สรุปเงินสด', text: 'สรุปเงินสด' } },
+      accToggleItem,
+      currToggleItem,
+      { type: 'action', action: { type: 'uri', label: '📊 เปิดเว็บ', uri: webAppUrl } }
+    ]
+  };
+}
+
 function buildPendingClaimsFlex(pendingData, config) {
   const rate = pendingData.rate || (config && config.MYR_TO_THB_RATE) || 7.70;
   const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
@@ -789,5 +921,38 @@ function buildPendingClaimsFlex(pendingData, config) {
         ]
       }
     }
+  };
+}
+
+/**
+ * Build smart LINE Quick Reply pop-up menu bar (max 13 items, each label <= 20 chars)
+ * Adapts account & currency toggle buttons dynamically to current active mode.
+ */
+function buildQuickReplyBar(config) {
+  const webAppUrl = 'https://script.google.com/macros/s/AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr/exec';
+  const currAcc = String((config && config.DEFAULT_ACCOUNT) || 'Personal').trim().toLowerCase();
+  const currMode = String((config && config.DEFAULT_CURRENCY) || 'THB').trim().toUpperCase();
+
+  const accToggleItem = currAcc === 'company'
+    ? { type: 'action', action: { type: 'message', label: '👤 บัญชีส่วนตัว', text: 'acc personal' } }
+    : { type: 'action', action: { type: 'message', label: '🏢 บัญชีบริษัท', text: 'acc company' } };
+
+  const currToggleItem = currMode === 'MYR'
+    ? { type: 'action', action: { type: 'message', label: '🇹🇭 โหมด THB', text: 'mode thb' } }
+    : { type: 'action', action: { type: 'message', label: '🇲🇾 โหมด RM', text: 'mode rm' } };
+
+  return {
+    items: [
+      { type: 'action', action: { type: 'camera', label: '📸 ถ่ายสลิป' } },
+      { type: 'action', action: { type: 'cameraRoll', label: '🖼️ เลือกรูปสลิป' } },
+      { type: 'action', action: { type: 'message', label: '📅 สรุปวันนี้', text: 'สรุปวันนี้' } },
+      { type: 'action', action: { type: 'message', label: '🗓️ สรุปเดือนนี้', text: 'สรุปเดือนนี้' } },
+      { type: 'action', action: { type: 'message', label: '⏳ ยอดรอเบิก', text: 'รอเบิก' } },
+      { type: 'action', action: { type: 'message', label: '💳 สรุปบัตร', text: 'สรุปบัตรเครดิต' } },
+      { type: 'action', action: { type: 'message', label: '💵 สรุปเงินสด', text: 'สรุปเงินสด' } },
+      accToggleItem,
+      currToggleItem,
+      { type: 'action', action: { type: 'uri', label: '📊 เปิดเว็บ', uri: webAppUrl } }
+    ]
   };
 }

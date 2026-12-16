@@ -324,6 +324,18 @@ function replyLineMessage(replyToken, content) {
     messages = [content];
   }
 
+  // Attach smart Quick Reply pop-up bar to the last message in the reply
+  if (messages.length > 0 && typeof buildQuickReplyBar === 'function') {
+    try {
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg && !lastMsg.quickReply) {
+        lastMsg.quickReply = buildQuickReplyBar(config);
+      }
+    } catch (qrErr) {
+      Logger.log('buildQuickReplyBar error: ' + qrErr.toString());
+    }
+  }
+
   const payload = {
     replyToken: replyToken,
     messages: messages
@@ -341,14 +353,15 @@ function replyLineMessage(replyToken, content) {
     const code = resp.getResponseCode();
     if (code >= 400) {
       Logger.log('replyLineMessage LINE API response code: ' + code + ' | ' + resp.getContentText());
-      if (typeof content === 'object' && content.altText) {
+      const fallbackText = (typeof content === 'string') ? content : (content && content.altText ? content.altText : '');
+      if (fallbackText) {
         UrlFetchApp.fetch(url, {
           method: 'post',
           contentType: 'application/json',
           headers: { 'Authorization': 'Bearer ' + config.LINE_CHANNEL_ACCESS_TOKEN },
           payload: JSON.stringify({
             replyToken: replyToken,
-            messages: [{ type: 'text', text: content.altText }]
+            messages: [{ type: 'text', text: fallbackText }]
           }),
           muteHttpExceptions: true
         });
