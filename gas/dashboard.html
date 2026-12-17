@@ -62,6 +62,10 @@
           <span>📸 สแกนสลิป</span>
         </button>
 
+        <button onclick="openManageModal('accounts')" class="inline-flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition active:scale-95" title="จัดการ บัญชี / สกุลเงิน / บัตรเครดิต / ช่องทางชำระ">
+          <span>⚙️ จัดการ</span>
+        </button>
+
         <button onclick="exportToCSV()" class="inline-flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition active:scale-95">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
           <span>Export CSV</span>
@@ -251,13 +255,8 @@
 
       <!-- Payment Method & Reimbursement Status Filter Bar -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pt-2 border-t border-slate-100">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[11px] font-bold text-slate-400 mr-1">ช่องทางชำระ:</span>
-          <button onclick="setPaymentFilter('ALL')" id="payBtnALL" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white shadow-sm transition">ทั้งหมด</button>
-          <button onclick="setPaymentFilter('Cash')" id="payBtnCash" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">💵 เงินสด (Cash)</button>
-          <button onclick="setPaymentFilter('Credit Card')" id="payBtnCredit" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">💳 บัตรเครดิต (Credit)</button>
-          <button onclick="setPaymentFilter('Transfer')" id="payBtnTransfer" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">📱 โอน/QR</button>
-          <button onclick="setPaymentFilter('E-Wallet')" id="payBtnEWallet" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">📲 E-Wallet</button>
+        <div class="flex flex-wrap items-center gap-1.5" id="paymentTabsContainer">
+          <!-- Rendered dynamically from paymentMethodsList -->
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
@@ -664,6 +663,108 @@
     </div>
   </div>
 
+  <!-- Modal 5: Unified Settings & Lists Manager Modal (Accounts / Currencies / Cards / Payment Methods) -->
+  <div id="manageModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">⚙️ จัดการรายการระบบ</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">เพิ่ม / แก้ไข / ลบ บัญชี สกุลเงิน บัตรเครดิต และช่องทางชำระ</p>
+        </div>
+        <button onclick="closeManageModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <!-- Manager Tabs -->
+      <div class="grid grid-cols-4 gap-1 p-2 bg-slate-100 border-b border-slate-200 text-[11px] font-bold">
+        <button onclick="switchManageTab('accounts')" id="mgrTab_accounts" class="py-2 rounded-xl bg-slate-900 text-white transition">🗂️ บัญชี</button>
+        <button onclick="switchManageTab('currencies')" id="mgrTab_currencies" class="py-2 rounded-xl text-slate-600 hover:bg-slate-200 transition">💱 สกุลเงิน</button>
+        <button onclick="switchManageTab('cards')" id="mgrTab_cards" class="py-2 rounded-xl text-slate-600 hover:bg-slate-200 transition">💳 บัตรเครดิต</button>
+        <button onclick="switchManageTab('payments')" id="mgrTab_payments" class="py-2 rounded-xl text-slate-600 hover:bg-slate-200 transition">💰 ช่องทาง</button>
+      </div>
+
+      <div class="p-5 max-h-[70vh] overflow-y-auto custom-scrollbar text-xs space-y-4">
+        <!-- Tab 1: Accounts -->
+        <div id="mgrPanel_accounts" class="space-y-4">
+          <form onsubmit="submitAddAccountModal(event)" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <p class="font-bold text-slate-700">+ เพิ่มบัญชีใหม่</p>
+            <div class="grid grid-cols-3 gap-2">
+              <input type="text" id="mgrAccName" required placeholder="ชื่อบัญชี (เช่น Family, Trip)" class="col-span-2 px-3 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+              <input type="text" id="mgrAccIcon" placeholder="อิโมจิ (🏠)" value="🗂️" class="px-3 py-2 border border-slate-300 rounded-xl bg-white text-center focus:ring-2 focus:ring-emerald-500 outline-none">
+            </div>
+            <button type="submit" id="mgrAccSubmitBtn" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">เพิ่มบัญชี</button>
+          </form>
+          <div id="mgrAccountsList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
+        </div>
+
+        <!-- Tab 2: Currencies -->
+        <div id="mgrPanel_currencies" class="hidden space-y-4">
+          <form onsubmit="submitAddCurrencyModal(event)" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <p class="font-bold text-slate-700">+ เพิ่มสกุลเงินใหม่</p>
+            <div class="grid grid-cols-4 gap-2">
+              <input type="text" id="mgrCurrCode" required maxlength="3" placeholder="รหัส (EUR)" class="px-2.5 py-2 border border-slate-300 rounded-xl bg-white uppercase font-mono font-bold focus:ring-2 focus:ring-emerald-500 outline-none">
+              <input type="number" id="mgrCurrRate" required step="0.0001" min="0.0001" placeholder="เรท (฿)" class="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-mono focus:ring-2 focus:ring-emerald-500 outline-none">
+              <input type="text" id="mgrCurrSym" placeholder="สัญลักษณ์ (€)" class="px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-center focus:ring-2 focus:ring-emerald-500 outline-none">
+              <input type="text" id="mgrCurrFlag" placeholder="ธง (🇪🇺)" class="px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-center focus:ring-2 focus:ring-emerald-500 outline-none">
+            </div>
+            <button type="submit" id="mgrCurrSubmitBtn" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">เพิ่มสกุลเงิน</button>
+          </form>
+          <div id="mgrCurrenciesList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
+        </div>
+
+        <!-- Tab 3: Credit Cards -->
+        <div id="mgrPanel_cards" class="hidden space-y-4">
+          <form onsubmit="submitAddCardModal(event)" class="bg-violet-50/50 p-3.5 rounded-xl border border-violet-200 space-y-2.5">
+            <p class="font-bold text-violet-800">+ เพิ่มบัตรเครดิตใหม่</p>
+            <div class="grid grid-cols-3 gap-2">
+              <input type="text" id="mgrCardName" required placeholder="ชื่อบัตร (เช่น UOB TMRW)" class="col-span-2 px-3 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-violet-500 outline-none">
+              <input type="text" id="mgrCardLast4" maxlength="4" placeholder="4 ตัวท้าย (4061)" class="px-3 py-2 border border-slate-300 rounded-xl bg-white font-mono text-center focus:ring-2 focus:ring-violet-500 outline-none">
+            </div>
+            <p class="text-[10px] text-slate-500">💡 ใส่เลข 4 ตัวท้ายเพื่อให้ AI จับชื่อบัตรอัตโนมัติเวลาสแกนสลิป (ไม่บังคับ)</p>
+            <button type="submit" id="mgrCardSubmitBtn" class="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold transition">เพิ่มบัตรเครดิต</button>
+          </form>
+          <div id="mgrCardsList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
+        </div>
+
+        <!-- Tab 4: Payment Methods -->
+        <div id="mgrPanel_payments" class="hidden space-y-4">
+          <form onsubmit="submitAddPaymentModal(event)" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <p class="font-bold text-slate-700">+ เพิ่มช่องทางชำระใหม่</p>
+            <div class="grid grid-cols-3 gap-2">
+              <input type="text" id="mgrPayName" required placeholder="ชื่อช่องทาง (เช่น Touch n Go)" class="col-span-2 px-3 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+              <input type="text" id="mgrPayIcon" placeholder="อิโมจิ (📲)" value="💰" class="px-3 py-2 border border-slate-300 rounded-xl bg-white text-center focus:ring-2 focus:ring-emerald-500 outline-none">
+            </div>
+            <button type="submit" id="mgrPaySubmitBtn" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">เพิ่มช่องทางชำระ</button>
+          </form>
+          <div id="mgrPaymentsList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-right">
+        <button onclick="closeManageModal()" class="px-4 py-1.5 rounded-xl bg-slate-800 text-white font-semibold text-xs hover:bg-slate-700 transition">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: Monthly Budget Modal (Replaces browser prompt) -->
+  <div id="budgetModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold">🎯 ตั้งงบประมาณรายจ่ายประจำเดือน</h3>
+        <button onclick="closeBudgetModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form onsubmit="submitBudgetModal(event)" class="p-5 space-y-3 text-xs">
+        <div>
+          <label id="budgetModalLabel" class="block font-bold text-slate-700 mb-1">งบประมาณรายเดือน (THB)</label>
+          <input type="number" step="0.01" min="1" required id="budgetModalInput" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div class="flex justify-end space-x-2 pt-2">
+          <button type="button" onclick="closeBudgetModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold hover:bg-slate-50">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">บันทึกงบ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 text-xs flex items-center space-x-2 transition-all duration-300">
     <span id="toastIcon">✅</span>
@@ -690,6 +791,13 @@
       { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
       { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
     ];
+    let paymentMethodsList = <?!= JSON.stringify(getPaymentMethodsWeb()) ?> || [
+      { name: 'Cash', label: 'เงินสด (Cash)', icon: '💵' },
+      { name: 'Credit Card', label: 'บัตรเครดิต (Credit)', icon: '💳' },
+      { name: 'Transfer', label: 'โอน/QR', icon: '📱' },
+      { name: 'E-Wallet', label: 'E-Wallet', icon: '📲' }
+    ];
+    let activeManageTab = 'accounts';
     let currencySettings = <?!= JSON.stringify(getCurrencySettingsWeb()) ?> || { defaultCurrency: 'THB', defaultAccount: 'Personal', myrToThbRate: 8.20 };
     let currentAccountFilter = 'ALL'; // 'ALL', 'Personal', 'Company', or custom account name
     let currentClaimFilter = 'ALL'; // 'ALL', 'Pending', 'Claimed', 'NONE'
@@ -833,52 +941,302 @@
       renderTransactions();
     }
 
-    function openAddCurrencyPrompt() {
-      const code = prompt('รหัสสกุลเงิน 3 ตัวอักษร (เช่น EUR, GBP, CNY, KRW, VND, AUD):');
-      if (!code || !code.trim()) return;
-      const cleanCode = code.trim().toUpperCase();
-      const rateStr = prompt('อัตราแลกเปลี่ยน: 1 ' + cleanCode + ' เท่ากับกี่บาท (THB)? (เช่น 37.00):');
-      if (!rateStr) return;
-      const sym = prompt('สัญลักษณ์สกุลเงิน (เว้นว่างให้ระบบเลือกอัตโนมัติ เช่น €, £, ¥):', '') || '';
-      const flag = prompt('อิโมจิธงชาติ (เว้นว่างให้ระบบเลือกอัตโนมัติ เช่น 🇪🇺, 🇬🇧, 🇨🇳):', '') || '';
+    function openAddCurrencyPrompt() { openManageModal('currencies'); }
 
+    function openAddCreditCardPrompt() { openManageModal('cards'); }
+
+    function openAddAccountPrompt() { openManageModal('accounts'); }
+
+    function changeExchangeRatePrompt() { openManageModal('currencies'); }
+
+    function changeBudgetPrompt() { openBudgetModal(); }
+
+    function openBudgetModal() {
+      const isMYR = currentCurrencyView === 'MYR';
+      document.getElementById('budgetModalLabel').innerText = 'งบประมาณรายเดือน (' + (isMYR ? 'RM / MYR' : 'บาท / THB') + ')';
+      document.getElementById('budgetModalInput').value = isMYR ? monthlyBudgetMYR : monthlyBudgetTHB;
+      document.getElementById('budgetModal').classList.remove('hidden');
+    }
+
+    function closeBudgetModal() {
+      document.getElementById('budgetModal').classList.add('hidden');
+    }
+
+    function submitBudgetModal(e) {
+      e.preventDefault();
+      const num = parseFloat(document.getElementById('budgetModalInput').value);
+      if (!isNaN(num) && num > 0) {
+        const isMYR = currentCurrencyView === 'MYR';
+        if (isMYR) monthlyBudgetMYR = num; else monthlyBudgetTHB = num;
+        closeBudgetModal();
+        renderTransactions();
+        showToast('อัปเดตงบประมาณเป็น ' + formatMoney(num, isMYR ? 'MYR' : 'THB'));
+      }
+    }
+
+    function openManageModal(tab) {
+      document.getElementById('manageModal').classList.remove('hidden');
+      switchManageTab(tab || 'accounts');
+    }
+
+    function closeManageModal() {
+      document.getElementById('manageModal').classList.add('hidden');
+    }
+
+    function switchManageTab(tab) {
+      activeManageTab = tab || 'accounts';
+      ['accounts', 'currencies', 'cards', 'payments'].forEach(function(t) {
+        const btn = document.getElementById('mgrTab_' + t);
+        const panel = document.getElementById('mgrPanel_' + t);
+        if (btn) {
+          btn.className = t === activeManageTab
+            ? 'py-2 rounded-xl bg-slate-900 text-white transition'
+            : 'py-2 rounded-xl text-slate-600 hover:bg-slate-200 transition';
+        }
+        if (panel) {
+          if (t === activeManageTab) panel.classList.remove('hidden');
+          else panel.classList.add('hidden');
+        }
+      });
+      renderManageLists();
+    }
+
+    function renderManageLists() {
+      // 1. Accounts
+      const accEl = document.getElementById('mgrAccountsList');
+      if (accEl) {
+        accEl.innerHTML = accountsList.map(function(a) {
+          const isLocked = a.name.toLowerCase() === 'personal';
+          const delBtn = isLocked
+            ? '<span class="text-[10px] text-slate-400">บัญชีหลัก</span>'
+            : '<button type="button" onclick="deleteAccountItem(\'' + escapeHtml(a.name) + '\')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold transition">🗑️ ลบ</button>';
+          return '<div class="flex items-center justify-between px-3.5 py-2.5 bg-white"><div><span class="font-bold text-slate-800">' + escapeHtml(a.icon + ' ' + a.name) + '</span></div>' + delBtn + '</div>';
+        }).join('');
+      }
+
+      // 2. Currencies (inline rate edit + delete)
+      const currEl = document.getElementById('mgrCurrenciesList');
+      if (currEl) {
+        currEl.innerHTML = currenciesList.map(function(c) {
+          const isTHB = c.code === 'THB';
+          const rateCtrl = isTHB
+            ? '<span class="text-[11px] font-mono text-slate-400">1.00 ฿ (หลัก)</span>'
+            : '<div class="flex items-center space-x-1.5">' +
+                '<input type="number" step="0.0001" id="mgrRate_' + escapeHtml(c.code) + '" value="' + escapeHtml(c.rateToTHB) + '" class="w-20 px-2 py-1 border border-slate-300 rounded-lg font-mono text-right text-xs">' +
+                '<button type="button" onclick="saveCurrencyRateInline(\'' + escapeHtml(c.code) + '\')" class="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold transition">💾</button>' +
+                '<button type="button" onclick="deleteCurrencyItem(\'' + escapeHtml(c.code) + '\')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold transition">🗑️</button>' +
+              '</div>';
+          return '<div class="flex items-center justify-between px-3.5 py-2.5 bg-white"><div class="font-bold text-slate-800">' + escapeHtml(c.flag + ' ' + c.code + ' (' + c.symbol + ')') + '</div>' + rateCtrl + '</div>';
+        }).join('');
+      }
+
+      // 3. Credit Cards
+      const cardEl = document.getElementById('mgrCardsList');
+      if (cardEl) {
+        cardEl.innerHTML = creditCardsList.length ? creditCardsList.map(function(c) {
+          const last4Badge = c.last4 ? ' <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">****' + escapeHtml(c.last4) + '</span>' : '';
+          return '<div class="flex items-center justify-between px-3.5 py-2.5 bg-white"><div class="font-bold text-slate-800">💳 ' + escapeHtml(c.name) + last4Badge + '</div>' +
+            '<button type="button" onclick="deleteCardItem(\'' + escapeHtml(c.name) + '\')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold transition">🗑️ ลบ</button></div>';
+        }).join('') : '<div class="p-4 text-center text-slate-400">ยังไม่มีบัตรเครดิต</div>';
+      }
+
+      // 4. Payment Methods
+      const payEl = document.getElementById('mgrPaymentsList');
+      if (payEl) {
+        payEl.innerHTML = paymentMethodsList.map(function(p) {
+          const isLocked = p.name.toLowerCase() === 'cash' || p.name.toLowerCase() === 'credit card';
+          const delBtn = isLocked
+            ? '<span class="text-[10px] text-slate-400">ช่องทางหลัก</span>'
+            : '<button type="button" onclick="deletePaymentItem(\'' + escapeHtml(p.name) + '\')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold transition">🗑️ ลบ</button>';
+          return '<div class="flex items-center justify-between px-3.5 py-2.5 bg-white"><div class="font-bold text-slate-800">' + escapeHtml(p.icon + ' ' + p.name) + '</div>' + delBtn + '</div>';
+        }).join('');
+      }
+    }
+
+    function submitAddAccountModal(e) {
+      e.preventDefault();
+      const name = document.getElementById('mgrAccName').value.trim();
+      const icon = document.getElementById('mgrAccIcon').value.trim() || '🗂️';
+      const btn = document.getElementById('mgrAccSubmitBtn');
+      btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          btn.disabled = false; btn.innerText = 'เพิ่มบัญชี';
+          if (resp && resp.success) {
+            accountsList = resp.accounts || accountsList;
+            document.getElementById('mgrAccName').value = '';
+            populateAccountSelects(); renderAccountTabs(); renderManageLists();
+            showToast('เพิ่มบัญชี "' + resp.account + '" เรียบร้อยแล้ว!', '🗂️');
+          } else { alert((resp && resp.error) || 'ไม่สามารถเพิ่มบัญชีได้'); }
+        })
+        .withFailureHandler(function(err) { btn.disabled = false; btn.innerText = 'เพิ่มบัญชี'; alert(err.message || err); })
+        .addAccountWeb(name, name, icon);
+    }
+
+    function deleteAccountItem(name) {
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            accountsList = resp.accounts || accountsList;
+            if (currentAccountFilter.toLowerCase() === name.toLowerCase()) currentAccountFilter = 'ALL';
+            populateAccountSelects(); renderAccountTabs(); renderManageLists(); renderTransactions();
+            showToast('ลบบัญชี "' + name + '" แล้ว', '🗑️');
+          } else { alert((resp && resp.error) || 'ลบไม่สำเร็จ'); }
+        })
+        .withFailureHandler(function(err) { alert(err.message || err); })
+        .deleteAccountWeb(name);
+    }
+
+    function submitAddCurrencyModal(e) {
+      e.preventDefault();
+      const code = document.getElementById('mgrCurrCode').value.trim().toUpperCase();
+      const rate = parseFloat(document.getElementById('mgrCurrRate').value);
+      const sym = document.getElementById('mgrCurrSym').value.trim();
+      const flag = document.getElementById('mgrCurrFlag').value.trim();
+      const btn = document.getElementById('mgrCurrSubmitBtn');
+      btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          btn.disabled = false; btn.innerText = 'เพิ่มสกุลเงิน';
+          if (resp && resp.success) {
+            currenciesList = resp.currencies || currenciesList;
+            document.getElementById('mgrCurrCode').value = '';
+            document.getElementById('mgrCurrRate').value = '';
+            document.getElementById('mgrCurrSym').value = '';
+            document.getElementById('mgrCurrFlag').value = '';
+            populateCurrencySelects(); updateCurrencyBarUI(); renderManageLists();
+            showToast('เพิ่มสกุลเงิน ' + resp.currency + ' แล้ว!', '💱');
+          } else { alert((resp && resp.error) || 'ไม่สามารถเพิ่มสกุลเงินได้'); }
+        })
+        .withFailureHandler(function(err) { btn.disabled = false; btn.innerText = 'เพิ่มสกุลเงิน'; alert(err.message || err); })
+        .addCurrencyWeb(code, sym, flag, rate);
+    }
+
+    function saveCurrencyRateInline(code) {
+      const inp = document.getElementById('mgrRate_' + code);
+      if (!inp) return;
+      const num = parseFloat(inp.value);
+      if (isNaN(num) || num <= 0) return;
       google.script.run
         .withSuccessHandler(function(resp) {
           if (resp && resp.success) {
             currenciesList = resp.currencies || currenciesList;
-            populateCurrencySelects();
-            updateCurrencyBarUI();
-            showToast('เพิ่มสกุลเงิน ' + resp.currency + ' เรียบร้อยแล้ว!', '💱');
-          } else {
-            alert('ไม่สามารถเพิ่มสกุลเงินได้: ' + ((resp && resp.error) || 'Unknown error'));
-          }
+            if (resp.code === 'MYR') currencySettings.myrToThbRate = resp.rate;
+            updateCurrencyBarUI(); renderAccountTabs(); renderManageLists(); renderTransactions();
+            showToast('อัปเดตเรท 1 ' + resp.code + ' = ' + resp.rate + ' ฿ แล้ว', '💱');
+          } else { alert((resp && resp.error) || 'บันทึกเรทไม่สำเร็จ'); }
         })
-        .withFailureHandler(function(err) {
-          alert('เกิดข้อผิดพลาด: ' + (err.message || err));
-        })
-        .addCurrencyWeb(cleanCode, sym.trim(), flag.trim(), parseFloat(rateStr));
+        .withFailureHandler(function(err) { alert(err.message || err); })
+        .updateCurrencyRateWeb(code, num);
     }
 
-    function openAddCreditCardPrompt() {
-      const name = prompt('ตั้งชื่อบัตรเครดิตใหม่ (เช่น UOB TMRW, Krungsri, TTB, Maybank):');
-      if (!name || !name.trim()) return;
-      const last4 = prompt('เลข 4 ตัวท้ายของบัตร (ไม่บังคับ — ถ้าใส่ AI จะจับบัตรให้อัตโนมัติเวลาสแกนสลิป! เช่น 4589):', '') || '';
+    function deleteCurrencyItem(code) {
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            currenciesList = resp.currencies || currenciesList;
+            if (currentCurrencyView === code) currentCurrencyView = 'ALL_THB';
+            populateCurrencySelects(); updateCurrencyBarUI(); renderManageLists(); renderTransactions();
+            showToast('ลบสกุลเงิน ' + code + ' แล้ว', '🗑️');
+          } else { alert((resp && resp.error) || 'ลบไม่สำเร็จ'); }
+        })
+        .withFailureHandler(function(err) { alert(err.message || err); })
+        .deleteCurrencyWeb(code);
+    }
 
+    function submitAddCardModal(e) {
+      e.preventDefault();
+      const name = document.getElementById('mgrCardName').value.trim();
+      const last4 = document.getElementById('mgrCardLast4').value.trim();
+      const btn = document.getElementById('mgrCardSubmitBtn');
+      btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          btn.disabled = false; btn.innerText = 'เพิ่มบัตรเครดิต';
+          if (resp && resp.success) {
+            creditCardsList = resp.creditCards || creditCardsList;
+            document.getElementById('mgrCardName').value = '';
+            document.getElementById('mgrCardLast4').value = '';
+            populateCreditCardSelects(); renderCreditCardTabs(); renderManageLists();
+            showToast('เพิ่มบัตร "' + resp.card + '" แล้ว!', '💳');
+          } else { alert((resp && resp.error) || 'ไม่สามารถเพิ่มบัตรได้'); }
+        })
+        .withFailureHandler(function(err) { btn.disabled = false; btn.innerText = 'เพิ่มบัตรเครดิต'; alert(err.message || err); })
+        .addCreditCardWeb(name, last4, name);
+    }
+
+    function deleteCardItem(name) {
       google.script.run
         .withSuccessHandler(function(resp) {
           if (resp && resp.success) {
             creditCardsList = resp.creditCards || creditCardsList;
-            populateCreditCardSelects();
-            renderCreditCardTabs();
-            showToast('เพิ่มบัตร "' + resp.card + '" เรียบร้อยแล้ว!', '💳');
-          } else {
-            alert('ไม่สามารถเพิ่มบัตรได้: ' + ((resp && resp.error) || 'Unknown error'));
-          }
+            if (currentCardFilter.toLowerCase() === name.toLowerCase()) currentCardFilter = 'ALL';
+            populateCreditCardSelects(); renderCreditCardTabs(); renderManageLists(); renderTransactions();
+            showToast('ลบบัตร "' + name + '" แล้ว', '🗑️');
+          } else { alert((resp && resp.error) || 'ลบไม่สำเร็จ'); }
         })
-        .withFailureHandler(function(err) {
-          alert('เกิดข้อผิดพลาด: ' + (err.message || err));
+        .withFailureHandler(function(err) { alert(err.message || err); })
+        .deleteCreditCardWeb(name);
+    }
+
+    function submitAddPaymentModal(e) {
+      e.preventDefault();
+      const name = document.getElementById('mgrPayName').value.trim();
+      const icon = document.getElementById('mgrPayIcon').value.trim() || '💰';
+      const btn = document.getElementById('mgrPaySubmitBtn');
+      btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          btn.disabled = false; btn.innerText = 'เพิ่มช่องทางชำระ';
+          if (resp && resp.success) {
+            paymentMethodsList = resp.paymentMethods || paymentMethodsList;
+            document.getElementById('mgrPayName').value = '';
+            populatePaymentSelects(); renderPaymentTabs(); renderManageLists();
+            showToast('เพิ่มช่องทาง "' + resp.paymentMethod + '" แล้ว!', '💰');
+          } else { alert((resp && resp.error) || 'ไม่สามารถเพิ่มช่องทางได้'); }
         })
-        .addCreditCardWeb(name.trim(), last4.trim(), name.trim());
+        .withFailureHandler(function(err) { btn.disabled = false; btn.innerText = 'เพิ่มช่องทางชำระ'; alert(err.message || err); })
+        .addPaymentMethodWeb(name, icon);
+    }
+
+    function deletePaymentItem(name) {
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            paymentMethodsList = resp.paymentMethods || paymentMethodsList;
+            if (currentPaymentFilter.toLowerCase() === name.toLowerCase()) currentPaymentFilter = 'ALL';
+            populatePaymentSelects(); renderPaymentTabs(); renderManageLists(); renderTransactions();
+            showToast('ลบช่องทาง "' + name + '" แล้ว', '🗑️');
+          } else { alert((resp && resp.error) || 'ลบไม่สำเร็จ'); }
+        })
+        .withFailureHandler(function(err) { alert(err.message || err); })
+        .deletePaymentMethodWeb(name);
+    }
+
+    function populatePaymentSelects() {
+      const html = paymentMethodsList.map(function(p) {
+        return '<option value="' + escapeHtml(p.name) + '">' + escapeHtml(p.icon + ' ' + p.label) + '</option>';
+      }).join('');
+      const fWal = document.getElementById('formWallet');
+      const sWal = document.getElementById('slipPaymentMethod');
+      if (fWal) fWal.innerHTML = html;
+      if (sWal) sWal.innerHTML = html;
+    }
+
+    function renderPaymentTabs() {
+      const container = document.getElementById('paymentTabsContainer');
+      if (!container) return;
+      let html = '<span class="text-[11px] font-bold text-slate-400 mr-1">ช่องทางชำระ:</span>';
+      html += '<button onclick="setPaymentFilter(\'ALL\')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ' +
+        (currentPaymentFilter === 'ALL' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200') + '">ทั้งหมด</button>';
+      paymentMethodsList.forEach(function(p) {
+        const isActive = currentPaymentFilter.toLowerCase() === p.name.toLowerCase();
+        html += '<button onclick="setPaymentFilter(\'' + escapeHtml(p.name) + '\')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ' +
+          (isActive ? 'bg-slate-900 text-white shadow-sm font-bold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200') + '">' +
+          escapeHtml(p.icon + ' ' + p.name) + '</button>';
+      });
+      html += '<button onclick="openManageModal(\'payments\')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-50 hover:bg-slate-200 text-slate-500 border border-slate-200 transition" title="เพิ่ม/ลบช่องทางชำระ">+ จัดการ</button>';
+      container.innerHTML = html;
     }
 
     function cycleRowCard(txId) {
@@ -947,42 +1305,6 @@
       currentCurrencyView = mode || 'ALL_THB';
       updateCurrencyBarUI();
       renderTransactions();
-    }
-
-    function changeExchangeRatePrompt() {
-      const defaultTarget = (currentCurrencyView !== 'ALL_THB' && currentCurrencyView !== 'THB') ? currentCurrencyView : 'MYR';
-      const targetCode = prompt('ระบุรหัสสกุลเงินที่ต้องการแก้เรท (เช่น MYR, USD, SGD, JPY):', defaultTarget);
-      if (!targetCode || !targetCode.trim()) return;
-      const cleanCode = targetCode.trim().toUpperCase() === 'RM' ? 'MYR' : targetCode.trim().toUpperCase();
-      if (cleanCode === 'THB') {
-        alert('THB เป็นสกุลเงินหลัก (1 THB = 1 ฿) อยู่แล้วครับ');
-        return;
-      }
-      const input = prompt('ระบุอัตราแลกเปลี่ยน 1 ' + cleanCode + ' เท่ากับกี่บาท (THB):', getRate(cleanCode));
-      if (input === null) return;
-      const num = parseFloat(input);
-      if (isNaN(num) || num <= 0 || num > 10000) {
-        alert('กรุณาระบุตัวเลขที่ถูกต้อง เช่น 8.20');
-        return;
-      }
-
-      google.script.run
-        .withSuccessHandler(function(resp) {
-          if (resp && resp.success) {
-            currenciesList = resp.currencies || currenciesList;
-            if (resp.code === 'MYR') currencySettings.myrToThbRate = resp.rate;
-            updateCurrencyBarUI();
-            renderAccountTabs();
-            renderTransactions();
-            showToast('อัปเดตเรท 1 ' + resp.code + ' = ' + resp.rate + ' ฿ แล้ว', '💱');
-          } else {
-            alert('ไม่สามารถบันทึกเรทได้: ' + ((resp && resp.error) || 'Unknown error'));
-          }
-        })
-        .withFailureHandler(function(err) {
-          alert('ไม่สามารถบันทึกเรทได้: ' + (err.message || err));
-        })
-        .updateCurrencyRateWeb(cleanCode, num);
     }
 
     function toggleLineDefaultCurrency() {
@@ -1171,28 +1493,6 @@
       renderAccountTabs();
     }
 
-    function openAddAccountPrompt() {
-      const name = prompt('ตั้งชื่อบัญชีใหม่ (ภาษาอังกฤษหรือไทย เช่น Family, TripJapan, ProjectA):');
-      if (!name || !name.trim()) return;
-      const icon = prompt('เลือกอิโมจิประจำบัญชี (เว้นว่างได้ เช่น 🏠, ✈️, 💼, 🛒):', '🗂️') || '🗂️';
-
-      google.script.run
-        .withSuccessHandler(function(resp) {
-          if (resp && resp.success) {
-            accountsList = resp.accounts || accountsList;
-            populateAccountSelects();
-            renderAccountTabs();
-            showToast('เพิ่มบัญชี "' + resp.account + '" เรียบร้อยแล้ว!', '🗂️');
-          } else {
-            alert('ไม่สามารถเพิ่มบัญชีได้: ' + ((resp && resp.error) || 'Unknown error'));
-          }
-        })
-        .withFailureHandler(function(err) {
-          alert('เกิดข้อผิดพลาด: ' + (err.message || err));
-        })
-        .addAccountWeb(name.trim(), name.trim(), icon.trim());
-    }
-
     function cycleLineDefaultAccount() {
       if (!accountsList || accountsList.length === 0) return;
       const currName = currencySettings.defaultAccount || 'Personal';
@@ -1301,7 +1601,16 @@
     }
 
     function getPaymentGroup(item) {
-      const combined = (String((item && item.paymentMethod) || '') + ' ' + String((item && item.wallet) || '')).trim().toLowerCase();
+      const rawW = String((item && item.wallet) || '').trim();
+      const rawM = String((item && item.paymentMethod) || '').trim();
+      // Check exact match against user's dynamic PaymentMethods list first
+      for (let i = 0; i < paymentMethodsList.length; i++) {
+        const pn = paymentMethodsList[i].name.toLowerCase();
+        if ((rawM && rawM.toLowerCase() === pn) || (rawW && rawW.toLowerCase() === pn)) {
+          return paymentMethodsList[i].name;
+        }
+      }
+      const combined = (rawM + ' ' + rawW).trim().toLowerCase();
       if (/(?:credit|visa|mastercard|master\b|jcb|amex|paywave|contactless|debit|card|บัตรเครดิต|รูดบัตร|บัตร|\bcc\b)/i.test(combined)) {
         return 'Credit Card';
       }
@@ -1318,7 +1627,12 @@
       if (group === 'Credit Card') return { label: '💳 Credit', fullLabel: '💳 บัตรเครดิต', cls: 'bg-violet-100 text-violet-800 hover:bg-violet-200 border-violet-200' };
       if (group === 'Transfer') return { label: '📱 โอน/QR', fullLabel: '📱 โอน/QR', cls: 'bg-sky-100 text-sky-800 hover:bg-sky-200 border-sky-200' };
       if (group === 'E-Wallet') return { label: '📲 E-Wallet', fullLabel: '📲 E-Wallet', cls: 'bg-teal-100 text-teal-800 hover:bg-teal-200 border-teal-200' };
-      return { label: '💵 Cash', fullLabel: '💵 เงินสด', cls: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border-emerald-200' };
+      if (group === 'Cash') return { label: '💵 Cash', fullLabel: '💵 เงินสด', cls: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border-emerald-200' };
+      const custom = paymentMethodsList.find(function(p) { return p.name.toLowerCase() === String(group || '').toLowerCase(); });
+      if (custom) {
+        return { label: custom.icon + ' ' + custom.name, fullLabel: custom.icon + ' ' + custom.label, cls: 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300' };
+      }
+      return { label: '💰 ' + (group || 'Cash'), fullLabel: '💰 ' + (group || 'Cash'), cls: 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300' };
     }
 
     function setPaymentFilter(method) {
@@ -1326,34 +1640,20 @@
       if (currentPaymentFilter !== 'Credit Card') {
         currentCardFilter = 'ALL';
       }
+      renderPaymentTabs();
       renderCreditCardTabs();
-      const btnMap = {
-        'ALL': 'payBtnALL',
-        'Cash': 'payBtnCash',
-        'Credit Card': 'payBtnCredit',
-        'Transfer': 'payBtnTransfer',
-        'E-Wallet': 'payBtnEWallet'
-      };
-      Object.keys(btnMap).forEach(function(k) {
-        const btn = document.getElementById(btnMap[k]);
-        if (!btn) return;
-        if (k === currentPaymentFilter) {
-          btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white shadow-sm transition';
-        } else {
-          btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
-        }
-      });
       renderTransactions();
     }
 
     function cycleRowPayment(txId) {
       const item = transactions.find(function(t) { return t.id === txId; });
-      if (!item) return;
-      const order = ['Cash', 'Credit Card', 'Transfer', 'E-Wallet'];
+      if (!item || !paymentMethodsList.length) return;
+      const order = paymentMethodsList.map(function(p) { return p.name; });
       const oldGroup = getPaymentGroup(item);
       const oldWallet = item.wallet;
       const oldMethod = item.paymentMethod;
-      const nextGroup = order[(order.indexOf(oldGroup) + 1) % order.length];
+      const idx = order.findIndex(function(n) { return n.toLowerCase() === oldGroup.toLowerCase(); });
+      const nextGroup = order[(idx + 1) % order.length];
 
       item.wallet = nextGroup;
       item.paymentMethod = nextGroup;
@@ -2050,21 +2350,6 @@
       renderTransactions();
     }
 
-    function changeBudgetPrompt() {
-      const isMYR = currentCurrencyView === 'MYR';
-      const label = isMYR ? 'ริงกิต (RM)' : 'บาท (THB)';
-      const currentVal = isMYR ? monthlyBudgetMYR : monthlyBudgetTHB;
-      const input = prompt('ระบุงบประมาณรายจ่ายประจำเดือน (' + label + '):', currentVal);
-      if (input !== null) {
-        const num = parseFloat(input);
-        if (!isNaN(num) && num > 0) {
-          if (isMYR) monthlyBudgetMYR = num; else monthlyBudgetTHB = num;
-          renderTransactions();
-          showToast('อัปเดตงบประมาณเป็น ' + formatMoney(num, isMYR ? 'MYR' : 'THB'));
-        }
-      }
-    }
-
     // ==================== REFRESH & CRUD ====================
     function refreshData() {
       const btn = document.getElementById('refreshBtn');
@@ -2467,7 +2752,9 @@
       populateAccountSelects();
       populateCurrencySelects();
       populateCreditCardSelects();
+      populatePaymentSelects();
       renderAccountTabs();
+      renderPaymentTabs();
       renderCreditCardTabs();
       updateCurrencyBarUI();
       updateSortUI();

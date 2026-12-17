@@ -65,6 +65,16 @@ function ensureSheetsStructure(ss) {
     cardSheet.appendRow(['SCB', '', 'SCB', '']);
     cardSheet.appendRow(['KTC', '', 'KTC', '']);
   }
+
+  let paySheet = ss.getSheetByName('PaymentMethods');
+  if (!paySheet) {
+    paySheet = ss.insertSheet('PaymentMethods');
+    paySheet.appendRow(['Name', 'Label', 'Icon']);
+    paySheet.appendRow(['Cash', 'เงินสด (Cash)', '💵']);
+    paySheet.appendRow(['Credit Card', 'บัตรเครดิต (Credit)', '💳']);
+    paySheet.appendRow(['Transfer', 'โอน/QR', '📱']);
+    paySheet.appendRow(['E-Wallet', 'E-Wallet', '📲']);
+  }
 }
 
 function getCurrenciesWeb() {
@@ -285,6 +295,201 @@ function matchCreditCardByLast4OrName(last4, rawName, cardsList) {
     }
   }
   return '';
+}
+
+function deleteAccountWeb(name) {
+  try {
+    const clean = String(name || '').trim();
+    if (!clean) return { success: false, error: 'กรุณาระบุชื่อบัญชี' };
+    if (clean.toLowerCase() === 'personal') {
+      return { success: false, error: 'ไม่สามารถลบบัญชีหลัก Personal ได้ครับ' };
+    }
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    const sheet = ss.getSheetByName('Accounts');
+    if (!sheet) throw new Error('Accounts sheet not found');
+    const rows = sheet.getDataRange().getDisplayValues();
+    let deleted = false;
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === clean.toLowerCase()) {
+        sheet.deleteRow(i + 1);
+        deleted = true;
+      }
+    }
+    if (!deleted) return { success: false, error: 'ไม่พบบัญชี "' + clean + '"' };
+    if (String(cfg.DEFAULT_ACCOUNT || '').toLowerCase() === clean.toLowerCase()) {
+      setDefaultAccountMode('Personal');
+    }
+    SpreadsheetApp.flush();
+    return { success: true, accounts: getAccountsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function deleteCurrencyWeb(code) {
+  try {
+    const clean = normalizeCurrency(code, '');
+    if (!clean) return { success: false, error: 'กรุณาระบุรหัสสกุลเงิน' };
+    if (clean === 'THB') {
+      return { success: false, error: 'ไม่สามารถลบสกุลเงินหลัก THB ได้ครับ' };
+    }
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    const sheet = ss.getSheetByName('Currencies');
+    if (!sheet) throw new Error('Currencies sheet not found');
+    const rows = sheet.getDataRange().getDisplayValues();
+    let deleted = false;
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (normalizeCurrency(rows[i][0], '') === clean) {
+        sheet.deleteRow(i + 1);
+        deleted = true;
+      }
+    }
+    if (!deleted) return { success: false, error: 'ไม่พบสกุลเงิน ' + clean };
+    if (String(cfg.DEFAULT_CURRENCY || '').toUpperCase() === clean) {
+      setDefaultCurrencyMode('THB');
+    }
+    SpreadsheetApp.flush();
+    return { success: true, currencies: getCurrenciesWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function deleteCreditCardWeb(name) {
+  try {
+    const clean = String(name || '').trim();
+    if (!clean) return { success: false, error: 'กรุณาระบุชื่อบัตร' };
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    const sheet = ss.getSheetByName('CreditCards');
+    if (!sheet) throw new Error('CreditCards sheet not found');
+    const rows = sheet.getDataRange().getDisplayValues();
+    let deleted = false;
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === clean.toLowerCase()) {
+        sheet.deleteRow(i + 1);
+        deleted = true;
+      }
+    }
+    if (!deleted) return { success: false, error: 'ไม่พบบัตร "' + clean + '"' };
+    SpreadsheetApp.flush();
+    return { success: true, creditCards: getCreditCardsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function getPaymentMethodsWeb() {
+  const fallback = [
+    { name: 'Cash', label: 'เงินสด (Cash)', icon: '💵' },
+    { name: 'Credit Card', label: 'บัตรเครดิต (Credit)', icon: '💳' },
+    { name: 'Transfer', label: 'โอน/QR', icon: '📱' },
+    { name: 'E-Wallet', label: 'E-Wallet', icon: '📲' }
+  ];
+  try {
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) return fallback;
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('PaymentMethods');
+    if (!sheet) return fallback;
+
+    const rows = sheet.getDataRange().getDisplayValues();
+    if (rows.length <= 1) return fallback;
+
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const name = String(rows[i][0] || '').trim();
+      if (!name) continue;
+      list.push({
+        name: name,
+        label: String(rows[i][1] || name).trim(),
+        icon: String(rows[i][2] || '💰').trim()
+      });
+    }
+    return list.length > 0 ? list : fallback;
+  } catch (err) {
+    Logger.log('getPaymentMethodsWeb error: ' + err.toString());
+    return fallback;
+  }
+}
+
+function addPaymentMethodWeb(name, icon) {
+  try {
+    const cleanName = String(name || '').trim().substring(0, 30);
+    if (!cleanName) return { success: false, error: 'กรุณาระบุชื่อช่องทางชำระเงิน' };
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const existing = getPaymentMethodsWeb();
+    for (let i = 0; i < existing.length; i++) {
+      if (existing[i].name.toLowerCase() === cleanName.toLowerCase()) {
+        return { success: false, error: 'มีช่องทาง "' + existing[i].name + '" อยู่แล้วครับ' };
+      }
+    }
+
+    const cleanIcon = String(icon || '💰').trim() || '💰';
+    const sheet = ss.getSheetByName('PaymentMethods');
+    const nextRow = sheet.getLastRow() + 1;
+    sheet.getRange(nextRow, 1, 1, 3).setNumberFormat('@');
+    sheet.getRange(nextRow, 1, 1, 3).setValues([[cleanName, cleanName, cleanIcon]]);
+    SpreadsheetApp.flush();
+    return { success: true, paymentMethod: cleanName, paymentMethods: getPaymentMethodsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function deletePaymentMethodWeb(name) {
+  try {
+    const clean = String(name || '').trim();
+    if (!clean) return { success: false, error: 'กรุณาระบุชื่อช่องทาง' };
+    if (clean.toLowerCase() === 'cash' || clean.toLowerCase() === 'credit card') {
+      return { success: false, error: 'ไม่สามารถลบช่องทางหลัก Cash / Credit Card ได้ครับ' };
+    }
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    const sheet = ss.getSheetByName('PaymentMethods');
+    if (!sheet) throw new Error('PaymentMethods sheet not found');
+    const rows = sheet.getDataRange().getDisplayValues();
+    let deleted = false;
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === clean.toLowerCase()) {
+        sheet.deleteRow(i + 1);
+        deleted = true;
+      }
+    }
+    if (!deleted) return { success: false, error: 'ไม่พบช่องทาง "' + clean + '"' };
+    SpreadsheetApp.flush();
+    return { success: true, paymentMethods: getPaymentMethodsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
 }
 
 function getAccountsWeb() {
@@ -828,11 +1033,14 @@ function updateTransactionPaymentWeb(id, paymentMethod) {
     }
     if (rowIndex === -1) throw new Error('Transaction ID not found: ' + id);
 
-    const normalized = normalizePaymentMethod(paymentMethod, '', 'Cash');
-    setPlainTextCell(sheet, rowIndex, 9, normalized);
-    setPlainTextCell(sheet, rowIndex, 10, normalized);
+    const rawPay = String(paymentMethod || '').trim();
+    const customMethods = getPaymentMethodsWeb();
+    const matchedCustom = customMethods.find(function(m) { return m.name.toLowerCase() === rawPay.toLowerCase(); });
+    const finalPay = matchedCustom ? matchedCustom.name : normalizePaymentMethod(rawPay, '', 'Cash');
+    setPlainTextCell(sheet, rowIndex, 9, finalPay);
+    setPlainTextCell(sheet, rowIndex, 10, finalPay);
     SpreadsheetApp.flush();
-    return { success: true, paymentMethod: normalized };
+    return { success: true, paymentMethod: finalPay };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
   }
