@@ -102,23 +102,19 @@
       </div>
     </div>
 
-    <!-- Multi-Currency Workspace Bar (THB & MYR/RM) -->
+    <!-- Dynamic Multi-Currency Workspace Bar (THB, RM, USD, SGD, JPY, + future currencies) -->
     <div class="bg-white p-3.5 md:p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button onclick="setCurrencyView('ALL_THB')" id="currViewALL_THB" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm transition active:scale-95">
-          🌏 รวมทั้งหมด (แปลงเป็น ฿)
-        </button>
-        <button onclick="setCurrencyView('THB')" id="currViewTHB" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition active:scale-95">
-          🇹🇭 เฉพาะไทย (THB)
-        </button>
-        <button onclick="setCurrencyView('MYR')" id="currViewMYR" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition active:scale-95">
-          🇲🇾 เฉพาะมาเลย์ (RM)
-        </button>
+      <div class="flex flex-wrap items-center gap-1.5" id="currencyTabsContainer">
+        <!-- Rendered dynamically from currenciesList -->
       </div>
 
       <div class="flex flex-wrap items-center gap-2 text-[11px]">
-        <button onclick="changeExchangeRatePrompt()" class="inline-flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold transition active:scale-95" title="คลิกเพื่อแก้ไขอัตราแลกเปลี่ยน (ซิงก์กับ LINE Bot ด้วย)">
-          <span>💱 1 RM = <strong id="exchangeRateBadge">7.70</strong> ฿</span>
+        <button onclick="openAddCurrencyPrompt()" class="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold transition active:scale-95" title="เพิ่มสกุลเงินใหม่ (เช่น EUR, CNY, VND, GBP)">
+          <span>+ เพิ่มสกุลเงิน</span>
+        </button>
+
+        <button onclick="changeExchangeRatePrompt()" class="inline-flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold transition active:scale-95" title="คลิกเพื่อแก้ไขอัตราแลกเปลี่ยนของสกุลเงินต่างๆ">
+          <span>💱 <strong id="exchangeRateBadge">1 RM = 8.20 ฿</strong></span>
           <span class="text-[10px] underline">แก้เรท</span>
         </button>
 
@@ -127,8 +123,8 @@
           <strong id="lineDefaultCurrLabel">🇹🇭 THB</strong>
         </button>
 
-        <button onclick="runAutoTagCurrencies()" id="autoTagCurrBtn" class="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold transition active:scale-95" title="สแกนรายการเก่าที่ยังไม่มีป้ายสกุลเงินแล้วแยก THB/RM ให้อัตโนมัติ">
-          <span>🏷️ แยกสกุลรายการเก่า</span>
+        <button onclick="runAutoTagCurrencies()" id="autoTagCurrBtn" class="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold transition active:scale-95" title="สแกนรายการเก่าที่ยังไม่มีป้ายสกุลเงินแล้วแยกให้อัตโนมัติ">
+          <span>🏷️ แยกสกุลเก่า</span>
         </button>
       </div>
     </div>
@@ -271,6 +267,16 @@
           <button onclick="setClaimFilter('Claimed')" id="claimBtnClaimed" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition">✅ เบิกแล้ว</button>
           <button onclick="setClaimFilter('NONE')" id="claimBtnNONE" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">➖ ไม่ต้องเบิก</button>
         </div>
+      </div>
+
+      <!-- Credit Card Sub-Filter Bar (Dynamic from CreditCards sheet) -->
+      <div id="creditCardFilterRow" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-1.5" id="creditCardTabsContainer">
+          <!-- Rendered dynamically from creditCardsList -->
+        </div>
+        <button onclick="openAddCreditCardPrompt()" class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-[11px] font-bold transition active:scale-95" title="เพิ่มบัตรเครดิตใหม่ พร้อมใส่เลข 4 ตัวท้ายให้ AI จับอัตโนมัติ">
+          <span>+ เพิ่มบัตรเครดิต</span>
+        </button>
       </div>
     </div>
 
@@ -450,13 +456,21 @@
           <!-- Wallet / Payment Method -->
           <div>
             <label class="block font-bold text-slate-700 mb-1">ช่องทางชำระ (Payment)</label>
-            <select id="formWallet" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+            <select id="formWallet" onchange="toggleFormCardField()" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
               <option value="Cash">💵 เงินสด (Cash)</option>
               <option value="Credit Card">💳 บัตรเครดิต (Credit Card)</option>
               <option value="Transfer">📱 โอน / PromptPay (Transfer)</option>
               <option value="E-Wallet">📲 E-Wallet (TnG / TrueMoney)</option>
             </select>
           </div>
+        </div>
+
+        <!-- Credit Card Name (shown when Payment === 'Credit Card') -->
+        <div id="formCardNameGroup" class="hidden">
+          <label class="block font-bold text-violet-700 mb-1">💳 ชื่อบัตรเครดิต (Card Name)</label>
+          <select id="formCardName" class="w-full px-3 py-2 border border-violet-300 rounded-xl focus:ring-2 focus:ring-violet-500 focus:outline-none bg-violet-50/40 font-semibold text-slate-800">
+            <!-- Populated dynamically from creditCardsList -->
+          </select>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
@@ -609,11 +623,17 @@
             </div>
             <div>
               <label class="block font-bold text-slate-700">ช่องทางชำระ:</label>
-              <select id="slipPaymentMethod" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg font-bold bg-white">
+              <select id="slipPaymentMethod" onchange="toggleSlipCardField()" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg font-bold bg-white">
                 <option value="Cash">💵 เงินสด (Cash)</option>
                 <option value="Credit Card">💳 บัตรเครดิต (Credit)</option>
                 <option value="Transfer">📱 โอน/QR</option>
                 <option value="E-Wallet">📲 E-Wallet</option>
+              </select>
+            </div>
+            <div id="slipCardNameGroup" class="hidden">
+              <label class="block font-bold text-violet-700">💳 ชื่อบัตร:</label>
+              <select id="slipCardName" class="w-full px-2 py-1.5 border border-violet-300 rounded-lg font-bold bg-violet-50/40">
+                <!-- Populated dynamically -->
               </select>
             </div>
             <div>
@@ -657,11 +677,25 @@
       { name: 'Personal', label: 'ส่วนตัว (Personal)', icon: '👤', color: 'slate', budgetTHB: 25000, budgetMYR: 3500 },
       { name: 'Company', label: 'ส่วนกลาง (Company)', icon: '🏢', color: 'indigo', budgetTHB: 50000, budgetMYR: 6000 }
     ];
-    let currencySettings = <?!= JSON.stringify(getCurrencySettingsWeb()) ?> || { defaultCurrency: 'THB', defaultAccount: 'Personal', myrToThbRate: 7.70 };
+    let currenciesList = <?!= JSON.stringify(getCurrenciesWeb()) ?> || [
+      { code: 'THB', symbol: '฿', flag: '🇹🇭', rateToTHB: 1 },
+      { code: 'MYR', symbol: 'RM', flag: '🇲🇾', rateToTHB: 8.20 },
+      { code: 'USD', symbol: '$', flag: '🇺🇸', rateToTHB: 34.50 },
+      { code: 'SGD', symbol: 'S$', flag: '🇸🇬', rateToTHB: 26.00 },
+      { code: 'JPY', symbol: '¥', flag: '🇯🇵', rateToTHB: 0.23 }
+    ];
+    let creditCardsList = <?!= JSON.stringify(getCreditCardsWeb()) ?> || [
+      { name: 'UOB', last4: '', bank: 'UOB', billingDay: '' },
+      { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '' },
+      { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
+      { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
+    ];
+    let currencySettings = <?!= JSON.stringify(getCurrencySettingsWeb()) ?> || { defaultCurrency: 'THB', defaultAccount: 'Personal', myrToThbRate: 8.20 };
     let currentAccountFilter = 'ALL'; // 'ALL', 'Personal', 'Company', or custom account name
     let currentClaimFilter = 'ALL'; // 'ALL', 'Pending', 'Claimed', 'NONE'
-    let currentCurrencyView = 'ALL_THB'; // 'ALL_THB', 'THB', 'MYR'
+    let currentCurrencyView = 'ALL_THB'; // 'ALL_THB', or any currency code like 'THB', 'MYR', 'USD', 'SGD', 'JPY'
     let currentPaymentFilter = 'ALL'; // 'ALL', 'Cash', 'Credit Card', 'Transfer', 'E-Wallet'
+    let currentCardFilter = 'ALL'; // 'ALL' or card name like 'UOB', 'KBank'
     let currentTypeFilter = 'ALL';
     let lastFilteredTransactions = [];
     let currentDateFilter = 'ALL';
@@ -696,46 +730,217 @@
 
     function getTxCurrency(item) {
       const c = String((item && item.currency) || 'THB').trim().toUpperCase();
-      return (c === 'MYR' || c === 'RM') ? 'MYR' : 'THB';
+      if (c === 'RM') return 'MYR';
+      return /^[A-Z]{3}$/.test(c) ? c : 'THB';
     }
 
-    function getRate() {
+    function getCurrencyObj(code) {
+      const clean = getTxCurrency({ currency: code });
+      const found = currenciesList.find(function(c) { return c.code === clean; });
+      if (found) return found;
+      return { code: clean, symbol: clean === 'THB' ? '฿' : (clean === 'MYR' ? 'RM' : clean), flag: clean === 'THB' ? '🇹🇭' : '💱', rateToTHB: clean === 'THB' ? 1 : getRate() };
+    }
+
+    function getRate(code) {
+      const clean = code ? getTxCurrency({ currency: code }) : 'MYR';
+      if (clean === 'THB') return 1;
+      const found = currenciesList.find(function(c) { return c.code === clean; });
+      if (found && parseFloat(found.rateToTHB) > 0) return parseFloat(found.rateToTHB);
       const r = parseFloat(currencySettings && currencySettings.myrToThbRate);
-      return (!isNaN(r) && r > 0) ? r : 7.70;
+      return (!isNaN(r) && r > 0) ? r : 8.20;
     }
 
     function formatMoney(amount, currency) {
-      const c = (String(currency || 'THB').toUpperCase() === 'MYR' || String(currency || '').toUpperCase() === 'RM') ? 'MYR' : 'THB';
-      return c === 'MYR' ? ('RM ' + formatNumber(amount)) : ('฿' + formatNumber(amount));
+      const obj = getCurrencyObj(currency || 'THB');
+      const num = Number(amount) || 0;
+      const decimals = (obj.code === 'JPY' || obj.code === 'KRW' || obj.code === 'VND' || obj.code === 'IDR') ? 0 : 2;
+      const formatted = num.toLocaleString('th-TH', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+      if (obj.symbol === '฿' || obj.symbol === '$' || obj.symbol === '€' || obj.symbol === '£' || obj.symbol === '¥' || obj.symbol === '₩') {
+        return obj.symbol + formatted;
+      }
+      return obj.symbol + ' ' + formatted;
     }
 
     function toEffectiveValue(item) {
       const amt = parseFloat(item.amount) || parseFloat(item.total) || 0;
       const curr = getTxCurrency(item);
       if (currentCurrencyView === 'ALL_THB') {
-        return curr === 'MYR' ? (amt * getRate()) : amt;
+        return amt * getRate(curr);
       }
       return amt;
     }
 
+    function populateCurrencySelects() {
+      const html = currenciesList.map(function(c) {
+        return '<option value="' + escapeHtml(c.code) + '">' + escapeHtml(c.flag + ' ' + c.code + ' (' + c.symbol + ')') + '</option>';
+      }).join('');
+      const fCurr = document.getElementById('formCurrency');
+      const sCurr = document.getElementById('slipCurrency');
+      if (fCurr) fCurr.innerHTML = html;
+      if (sCurr) sCurr.innerHTML = html;
+    }
+
+    function populateCreditCardSelects() {
+      const html = '<option value="">-- ไม่ระบุชื่อบัตร --</option>' + creditCardsList.map(function(c) {
+        return '<option value="' + escapeHtml(c.name) + '">💳 ' + escapeHtml(c.name + (c.last4 ? ' (****' + c.last4 + ')' : '')) + '</option>';
+      }).join('');
+      const fCard = document.getElementById('formCardName');
+      const sCard = document.getElementById('slipCardName');
+      if (fCard) fCard.innerHTML = html;
+      if (sCard) sCard.innerHTML = html;
+    }
+
+    function toggleFormCardField() {
+      const wal = document.getElementById('formWallet').value;
+      const grp = document.getElementById('formCardNameGroup');
+      if (!grp) return;
+      if (wal === 'Credit Card') grp.classList.remove('hidden');
+      else grp.classList.add('hidden');
+    }
+
+    function toggleSlipCardField() {
+      const wal = document.getElementById('slipPaymentMethod').value;
+      const grp = document.getElementById('slipCardNameGroup');
+      if (!grp) return;
+      if (wal === 'Credit Card') grp.classList.remove('hidden');
+      else grp.classList.add('hidden');
+    }
+
+    function renderCreditCardTabs() {
+      const container = document.getElementById('creditCardTabsContainer');
+      if (!container) return;
+      let html = '<span class="text-[11px] font-bold text-slate-400 mr-1">💳 บัตรเครดิต:</span>';
+      html += '<button onclick="setCardFilter(\'ALL\')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ' +
+        (currentCardFilter === 'ALL' ? 'bg-violet-700 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200') + '">ทุกบัตร</button>';
+
+      creditCardsList.forEach(function(c) {
+        const isActive = currentCardFilter.toLowerCase() === c.name.toLowerCase();
+        html += '<button onclick="setCardFilter(\'' + escapeHtml(c.name) + '\')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ' +
+          (isActive ? 'bg-violet-700 text-white shadow-sm' : 'bg-violet-50 text-violet-800 hover:bg-violet-100') + '">' +
+          escapeHtml('💳 ' + c.name + (c.last4 ? ' •' + c.last4 : '')) + '</button>';
+      });
+      container.innerHTML = html;
+    }
+
+    function setCardFilter(cardName) {
+      currentCardFilter = cardName || 'ALL';
+      if (currentCardFilter !== 'ALL' && currentPaymentFilter !== 'Credit Card') {
+        currentPaymentFilter = 'Credit Card';
+        setPaymentFilter('Credit Card');
+        return;
+      }
+      renderCreditCardTabs();
+      renderTransactions();
+    }
+
+    function openAddCurrencyPrompt() {
+      const code = prompt('รหัสสกุลเงิน 3 ตัวอักษร (เช่น EUR, GBP, CNY, KRW, VND, AUD):');
+      if (!code || !code.trim()) return;
+      const cleanCode = code.trim().toUpperCase();
+      const rateStr = prompt('อัตราแลกเปลี่ยน: 1 ' + cleanCode + ' เท่ากับกี่บาท (THB)? (เช่น 37.00):');
+      if (!rateStr) return;
+      const sym = prompt('สัญลักษณ์สกุลเงิน (เว้นว่างให้ระบบเลือกอัตโนมัติ เช่น €, £, ¥):', '') || '';
+      const flag = prompt('อิโมจิธงชาติ (เว้นว่างให้ระบบเลือกอัตโนมัติ เช่น 🇪🇺, 🇬🇧, 🇨🇳):', '') || '';
+
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            currenciesList = resp.currencies || currenciesList;
+            populateCurrencySelects();
+            updateCurrencyBarUI();
+            showToast('เพิ่มสกุลเงิน ' + resp.currency + ' เรียบร้อยแล้ว!', '💱');
+          } else {
+            alert('ไม่สามารถเพิ่มสกุลเงินได้: ' + ((resp && resp.error) || 'Unknown error'));
+          }
+        })
+        .withFailureHandler(function(err) {
+          alert('เกิดข้อผิดพลาด: ' + (err.message || err));
+        })
+        .addCurrencyWeb(cleanCode, sym.trim(), flag.trim(), parseFloat(rateStr));
+    }
+
+    function openAddCreditCardPrompt() {
+      const name = prompt('ตั้งชื่อบัตรเครดิตใหม่ (เช่น UOB TMRW, Krungsri, TTB, Maybank):');
+      if (!name || !name.trim()) return;
+      const last4 = prompt('เลข 4 ตัวท้ายของบัตร (ไม่บังคับ — ถ้าใส่ AI จะจับบัตรให้อัตโนมัติเวลาสแกนสลิป! เช่น 4589):', '') || '';
+
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            creditCardsList = resp.creditCards || creditCardsList;
+            populateCreditCardSelects();
+            renderCreditCardTabs();
+            showToast('เพิ่มบัตร "' + resp.card + '" เรียบร้อยแล้ว!', '💳');
+          } else {
+            alert('ไม่สามารถเพิ่มบัตรได้: ' + ((resp && resp.error) || 'Unknown error'));
+          }
+        })
+        .withFailureHandler(function(err) {
+          alert('เกิดข้อผิดพลาด: ' + (err.message || err));
+        })
+        .addCreditCardWeb(name.trim(), last4.trim(), name.trim());
+    }
+
+    function cycleRowCard(txId) {
+      const item = transactions.find(function(t) { return t.id === txId; });
+      if (!item || !creditCardsList.length) return;
+      const oldCard = String(item.cardName || '').trim();
+      const names = creditCardsList.map(function(c) { return c.name; });
+      names.push(''); // cycle back to unspecified
+      const idx = names.findIndex(function(n) { return n.toLowerCase() === oldCard.toLowerCase(); });
+      const nextCard = names[(idx + 1) % names.length];
+
+      item.cardName = nextCard;
+      if (nextCard) {
+        item.paymentMethod = 'Credit Card';
+        item.wallet = 'Credit Card';
+      }
+      renderTransactions();
+
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            showToast(nextCard ? ('ระบุบัตร 💳 ' + nextCard + ' แล้ว') : 'ยกเลิกชื่อบัตรแล้ว', '💳');
+          } else {
+            item.cardName = oldCard;
+            renderTransactions();
+            alert('อัปเดตชื่อบัตรไม่สำเร็จ: ' + ((resp && resp.error) || 'Unknown error'));
+          }
+        })
+        .withFailureHandler(function(err) {
+          item.cardName = oldCard;
+          renderTransactions();
+          alert('อัปเดตชื่อบัตรไม่สำเร็จ: ' + (err.message || err));
+        })
+        .updateTransactionCardWeb(txId, nextCard);
+    }
+
     function updateCurrencyBarUI() {
+      const container = document.getElementById('currencyTabsContainer');
+      if (container) {
+        let html = '<button onclick="setCurrencyView(\'ALL_THB\')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 ' +
+          (currentCurrencyView === 'ALL_THB' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200') + '">🌏 รวมทั้งหมด (฿)</button>';
+        currenciesList.forEach(function(c) {
+          const isActive = currentCurrencyView === c.code;
+          html += '<button onclick="setCurrencyView(\'' + escapeHtml(c.code) + '\')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold transition active:scale-95 ' +
+            (isActive ? 'bg-slate-900 text-white shadow-sm font-bold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200') + '">' +
+            escapeHtml(c.flag + ' ' + c.code) + '</button>';
+        });
+        container.innerHTML = html;
+      }
+
       const rateEl = document.getElementById('exchangeRateBadge');
-      if (rateEl) rateEl.innerText = getRate().toFixed(2);
+      if (rateEl) {
+        const targetRateCode = (currentCurrencyView !== 'ALL_THB' && currentCurrencyView !== 'THB') ? currentCurrencyView : 'MYR';
+        const rObj = getCurrencyObj(targetRateCode);
+        rateEl.innerText = '1 ' + rObj.code + ' = ' + getRate(rObj.code).toFixed(2) + ' ฿';
+      }
 
       const lineLabel = document.getElementById('lineDefaultCurrLabel');
       if (lineLabel) {
-        lineLabel.innerText = currencySettings.defaultCurrency === 'MYR' ? '🇲🇾 RM' : '🇹🇭 THB';
+        const lm = getCurrencyObj(currencySettings.defaultCurrency || 'THB');
+        lineLabel.innerText = lm.flag + ' ' + lm.code;
       }
-
-      ['ALL_THB', 'THB', 'MYR'].forEach(function(mode) {
-        const btn = document.getElementById('currView' + mode);
-        if (!btn) return;
-        if (mode === currentCurrencyView) {
-          btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm transition active:scale-95';
-        } else {
-          btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition active:scale-95';
-        }
-      });
     }
 
     function setCurrencyView(mode) {
@@ -745,24 +950,31 @@
     }
 
     function changeExchangeRatePrompt() {
-      const input = prompt('ระบุอัตราแลกเปลี่ยน 1 RM เท่ากับกี่บาท (THB):', getRate());
-      if (input === null) return;
-      const num = parseFloat(input);
-      if (isNaN(num) || num <= 0 || num > 100) {
-        alert('กรุณาระบุตัวเลขที่ถูกต้อง เช่น 7.70');
+      const defaultTarget = (currentCurrencyView !== 'ALL_THB' && currentCurrencyView !== 'THB') ? currentCurrencyView : 'MYR';
+      const targetCode = prompt('ระบุรหัสสกุลเงินที่ต้องการแก้เรท (เช่น MYR, USD, SGD, JPY):', defaultTarget);
+      if (!targetCode || !targetCode.trim()) return;
+      const cleanCode = targetCode.trim().toUpperCase() === 'RM' ? 'MYR' : targetCode.trim().toUpperCase();
+      if (cleanCode === 'THB') {
+        alert('THB เป็นสกุลเงินหลัก (1 THB = 1 ฿) อยู่แล้วครับ');
         return;
       }
-      currencySettings.myrToThbRate = num;
-      updateCurrencyBarUI();
-      renderTransactions();
+      const input = prompt('ระบุอัตราแลกเปลี่ยน 1 ' + cleanCode + ' เท่ากับกี่บาท (THB):', getRate(cleanCode));
+      if (input === null) return;
+      const num = parseFloat(input);
+      if (isNaN(num) || num <= 0 || num > 10000) {
+        alert('กรุณาระบุตัวเลขที่ถูกต้อง เช่น 8.20');
+        return;
+      }
 
       google.script.run
         .withSuccessHandler(function(resp) {
           if (resp && resp.success) {
-            currencySettings.myrToThbRate = resp.rate;
+            currenciesList = resp.currencies || currenciesList;
+            if (resp.code === 'MYR') currencySettings.myrToThbRate = resp.rate;
             updateCurrencyBarUI();
+            renderAccountTabs();
             renderTransactions();
-            showToast('อัปเดตเรท 1 RM = ' + resp.rate + ' ฿ (ซิงก์กับ LINE แล้ว)', '💱');
+            showToast('อัปเดตเรท 1 ' + resp.code + ' = ' + resp.rate + ' ฿ แล้ว', '💱');
           } else {
             alert('ไม่สามารถบันทึกเรทได้: ' + ((resp && resp.error) || 'Unknown error'));
           }
@@ -770,12 +982,15 @@
         .withFailureHandler(function(err) {
           alert('ไม่สามารถบันทึกเรทได้: ' + (err.message || err));
         })
-        .setExchangeRateWeb(num);
+        .updateCurrencyRateWeb(cleanCode, num);
     }
 
     function toggleLineDefaultCurrency() {
-      const nextCurr = currencySettings.defaultCurrency === 'MYR' ? 'THB' : 'MYR';
-      currencySettings.defaultCurrency = nextCurr;
+      if (!currenciesList.length) return;
+      const currCode = getTxCurrency({ currency: currencySettings.defaultCurrency });
+      const idx = currenciesList.findIndex(function(c) { return c.code === currCode; });
+      const nextCurr = currenciesList[(idx + 1) % currenciesList.length];
+      currencySettings.defaultCurrency = nextCurr.code;
       updateCurrencyBarUI();
 
       google.script.run
@@ -783,13 +998,13 @@
           if (resp && resp.success) {
             currencySettings.defaultCurrency = resp.defaultCurrency;
             updateCurrencyBarUI();
-            showToast('สลับโหมด LINE เป็น ' + (nextCurr === 'MYR' ? '🇲🇾 RM (มาเลย์)' : '🇹🇭 THB (ไทย)'), '🤖');
+            showToast('สลับโหมด LINE เป็น ' + nextCurr.flag + ' ' + nextCurr.code + ' แล้ว', '🤖');
           }
         })
         .withFailureHandler(function(err) {
           alert('ไม่สามารถเปลี่ยนโหมด LINE ได้: ' + (err.message || err));
         })
-        .setDefaultCurrencyMode(nextCurr);
+        .setDefaultCurrencyMode(nextCurr.code);
     }
 
     function runAutoTagCurrencies() {
@@ -819,35 +1034,39 @@
 
     function toggleRowCurrency(txId) {
       const item = transactions.find(function(t) { return t.id === txId; });
-      if (!item) return;
+      if (!item || !currenciesList.length) return;
       const oldCurr = getTxCurrency(item);
-      const nextCurr = oldCurr === 'MYR' ? 'THB' : 'MYR';
-      item.currency = nextCurr;
+      const idx = currenciesList.findIndex(function(c) { return c.code === oldCurr; });
+      const nextObj = currenciesList[(idx + 1) % currenciesList.length];
+      item.currency = nextObj.code;
+      renderAccountTabs();
       renderTransactions();
 
       google.script.run
         .withSuccessHandler(function(resp) {
           if (resp && resp.success) {
-            showToast('เปลี่ยนเป็น ' + (nextCurr === 'MYR' ? '🇲🇾 RM' : '🇹🇭 THB') + ' แล้ว', '💱');
+            showToast('เปลี่ยนเป็น ' + nextObj.flag + ' ' + nextObj.code + ' แล้ว', '💱');
           } else {
             item.currency = oldCurr;
+            renderAccountTabs();
             renderTransactions();
             alert('อัปเดตสกุลเงินไม่สำเร็จ: ' + ((resp && resp.error) || 'Unknown error'));
           }
         })
         .withFailureHandler(function(err) {
           item.currency = oldCurr;
+          renderAccountTabs();
           renderTransactions();
           alert('อัปเดตสกุลเงินไม่สำเร็จ: ' + (err.message || err));
         })
-        .updateTransactionCurrencyWeb(txId, nextCurr);
+        .updateTransactionCurrencyWeb(txId, nextObj.code);
     }
 
     function updateFormCurrencySymbol() {
       const sel = document.getElementById('formCurrency');
       const sym = document.getElementById('formAmountSymbol');
       if (sel && sym) {
-        sym.innerText = sel.value === 'MYR' ? 'RM' : '฿';
+        sym.innerText = getCurrencyObj(sel.value).symbol;
       }
     }
 
@@ -906,7 +1125,7 @@
         if (t.claimStatus === 'Pending') {
           pendCount++;
           const amt = parseFloat(t.amount) || 0;
-          pendTHB += getTxCurrency(t) === 'MYR' ? (amt * rate) : amt;
+          pendTHB += amt * getRate(getTxCurrency(t));
         }
       });
       const pill = document.getElementById('pendingClaimsPill');
@@ -1104,6 +1323,10 @@
 
     function setPaymentFilter(method) {
       currentPaymentFilter = method || 'ALL';
+      if (currentPaymentFilter !== 'Credit Card') {
+        currentCardFilter = 'ALL';
+      }
+      renderCreditCardTabs();
       const btnMap = {
         'ALL': 'payBtnALL',
         'Cash': 'payBtnCash',
@@ -1475,15 +1698,14 @@
     }
 
     function updateKPIs(data) {
-      const rate = getRate();
-      const displayCurr = currentCurrencyView === 'MYR' ? 'MYR' : 'THB';
+      const displayCurr = currentCurrencyView === 'ALL_THB' ? 'THB' : currentCurrencyView;
 
       let income = 0;
       let expense = 0;
-      let thbIncome = 0;
-      let thbExpense = 0;
-      let myrIncome = 0;
-      let myrExpense = 0;
+      let hasNonTHBInc = false;
+      let hasNonTHBExp = false;
+      const byCurrInc = {};
+      const byCurrExp = {};
       const categoryTotals = {};
       const walletTotals = {};
 
@@ -1491,15 +1713,17 @@
         const rawAmt = parseFloat(item.amount) || parseFloat(item.total) || 0;
         const curr = getTxCurrency(item);
         const effAmt = currentCurrencyView === 'ALL_THB'
-          ? (curr === 'MYR' ? rawAmt * rate : rawAmt)
+          ? (rawAmt * getRate(curr))
           : rawAmt;
 
         if (item.type === 'Income') {
           income += effAmt;
-          if (curr === 'MYR') myrIncome += rawAmt; else thbIncome += rawAmt;
+          byCurrInc[curr] = (byCurrInc[curr] || 0) + rawAmt;
+          if (curr !== 'THB') hasNonTHBInc = true;
         } else {
           expense += effAmt;
-          if (curr === 'MYR') myrExpense += rawAmt; else thbExpense += rawAmt;
+          byCurrExp[curr] = (byCurrExp[curr] || 0) + rawAmt;
+          if (curr !== 'THB') hasNonTHBExp = true;
 
           const cat = item.category || 'Others';
           categoryTotals[cat] = (categoryTotals[cat] || 0) + effAmt;
@@ -1509,24 +1733,28 @@
         }
       });
 
-      const approxPrefix = (currentCurrencyView === 'ALL_THB' && (myrIncome > 0 || myrExpense > 0)) ? '≈ ' : '';
-      document.getElementById('totalIncome').innerText = (currentCurrencyView === 'ALL_THB' && myrIncome > 0 ? '≈ ' : '') + formatMoney(income, displayCurr);
-      document.getElementById('totalExpense').innerText = (currentCurrencyView === 'ALL_THB' && myrExpense > 0 ? '≈ ' : '') + formatMoney(expense, displayCurr);
-      document.getElementById('chartTotalExpense').innerText = 'รวมรายจ่าย ' + (currentCurrencyView === 'ALL_THB' && myrExpense > 0 ? '≈ ' : '') + formatMoney(expense, displayCurr);
+      const approxPrefix = (currentCurrencyView === 'ALL_THB' && (hasNonTHBInc || hasNonTHBExp)) ? '≈ ' : '';
+      document.getElementById('totalIncome').innerText = (currentCurrencyView === 'ALL_THB' && hasNonTHBInc ? '≈ ' : '') + formatMoney(income, displayCurr);
+      document.getElementById('totalExpense').innerText = (currentCurrencyView === 'ALL_THB' && hasNonTHBExp ? '≈ ' : '') + formatMoney(expense, displayCurr);
+      document.getElementById('chartTotalExpense').innerText = 'รวมรายจ่าย ' + (currentCurrencyView === 'ALL_THB' && hasNonTHBExp ? '≈ ' : '') + formatMoney(expense, displayCurr);
 
-      // Multi-currency breakdown subtitles on KPI cards
+      // Dynamic multi-currency breakdown subtitles on KPI cards
       const incSub = document.getElementById('incomeSubtext');
       const expSub = document.getElementById('expenseSubtext');
       const balSub = document.getElementById('balanceSubtext');
 
       if (currentCurrencyView === 'ALL_THB') {
-        incSub.innerText = '🇹🇭 ฿' + formatNumber(thbIncome) + ' | 🇲🇾 RM ' + formatNumber(myrIncome);
-        expSub.innerText = '🇹🇭 ฿' + formatNumber(thbExpense) + ' | 🇲🇾 RM ' + formatNumber(myrExpense);
-        balSub.innerText = 'เรท 1 RM = ' + rate.toFixed(2) + ' ฿';
-      } else if (currentCurrencyView === 'MYR') {
-        incSub.innerText = '≈ ฿' + formatNumber(myrIncome * rate);
-        expSub.innerText = '≈ ฿' + formatNumber(myrExpense * rate);
-        balSub.innerText = 'เฉพาะสกุลเงินมาเลเซีย (RM)';
+        const incParts = Object.keys(byCurrInc).map(function(c) { return getCurrencyObj(c).flag + ' ' + formatMoney(byCurrInc[c], c); });
+        const expParts = Object.keys(byCurrExp).map(function(c) { return getCurrencyObj(c).flag + ' ' + formatMoney(byCurrExp[c], c); });
+        incSub.innerText = incParts.length ? incParts.join(' | ') : 'เงินเข้ากระเป๋าทั้งหมด';
+        expSub.innerText = expParts.length ? expParts.join(' | ') : 'ค่าใช้จ่ายทั้งหมด';
+        balSub.innerText = 'รวมทุกสกุลเทียบเท่าเงินบาท (THB)';
+      } else if (currentCurrencyView !== 'THB') {
+        const cRate = getRate(currentCurrencyView);
+        const cObj = getCurrencyObj(currentCurrencyView);
+        incSub.innerText = '≈ ฿' + formatNumber(income * cRate);
+        expSub.innerText = '≈ ฿' + formatNumber(expense * cRate);
+        balSub.innerText = 'เฉพาะ ' + cObj.flag + ' ' + cObj.code + ' (เรท ' + cRate + ')';
       } else {
         incSub.innerText = 'เฉพาะสกุลเงินไทย (THB)';
         expSub.innerText = 'เฉพาะสกุลเงินไทย (THB)';
@@ -1542,8 +1770,10 @@
       const now = new Date();
       document.getElementById('lastUpdated').innerText = 'อัปเดต: ' + now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
 
-      // Update Budget Bar (adapts automatically to THB vs MYR)
-      const activeBudget = currentCurrencyView === 'MYR' ? monthlyBudgetMYR : monthlyBudgetTHB;
+      // Update Budget Bar (adapts automatically to active currency)
+      const activeBudget = currentCurrencyView === 'MYR'
+        ? monthlyBudgetMYR
+        : (currentCurrencyView === 'ALL_THB' || currentCurrencyView === 'THB' ? monthlyBudgetTHB : Math.round(monthlyBudgetTHB / getRate(currentCurrencyView)));
       document.getElementById('budgetSpentText').innerText = 'ใช้ไป ' + approxPrefix + formatMoney(expense, displayCurr);
       document.getElementById('budgetTotalText').innerText = 'งบ ' + formatMoney(activeBudget, displayCurr);
       const budgetPct = Math.min(Math.round((expense / activeBudget) * 100), 100);
@@ -1625,9 +1855,9 @@
         if (currentClaimFilter === 'Pending' && t.claimStatus !== 'Pending') return false;
         if (currentClaimFilter === 'Claimed' && t.claimStatus !== 'Claimed') return false;
         if (currentClaimFilter === 'NONE' && (t.claimStatus === 'Pending' || t.claimStatus === 'Claimed')) return false;
-        if (currentCurrencyView === 'THB' && getTxCurrency(t) !== 'THB') return false;
-        if (currentCurrencyView === 'MYR' && getTxCurrency(t) !== 'MYR') return false;
+        if (currentCurrencyView !== 'ALL_THB' && getTxCurrency(t) !== currentCurrencyView) return false;
         if (currentPaymentFilter !== 'ALL' && getPaymentGroup(t) !== currentPaymentFilter) return false;
+        if (currentCardFilter !== 'ALL' && String(t.cardName || '').trim().toLowerCase() !== currentCardFilter.toLowerCase()) return false;
         if (currentTypeFilter !== 'ALL' && t.type !== currentTypeFilter) return false;
         if (!isDateInFilter(t.date)) return false;
         if (!search) return true;
@@ -1637,6 +1867,7 @@
           (t.description || '') + ' ' +
           (t.wallet || '') + ' ' +
           (t.paymentMethod || '') + ' ' +
+          (t.cardName || '') + ' ' +
           getPaymentGroup(t) + ' ' +
           getTxAccount(t) + ' ' +
           (t.claimStatus || '') + ' ' +
@@ -1678,19 +1909,28 @@
         const amtClass = isIncome ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold';
         const sign = isIncome ? '+' : '-';
         const formattedAmt = sign + formatMoney(item.amount, curr);
-        const approxThbHtml = (curr === 'MYR' && currentCurrencyView === 'ALL_THB')
-          ? '<div class="text-[10px] text-slate-400 font-normal">≈ ฿' + formatNumber((parseFloat(item.amount) || 0) * getRate()) + '</div>'
+        const approxThbHtml = (curr !== 'THB' && currentCurrencyView === 'ALL_THB')
+          ? '<div class="text-[10px] text-slate-400 font-normal">≈ ฿' + formatNumber((parseFloat(item.amount) || 0) * getRate(curr)) + '</div>'
           : '';
         const safeId = escapeHtml(item.id);
         const safeMerchantJs = String(item.merchant || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-        const currBadgeBtn = curr === 'MYR'
-          ? '<button onclick="toggleRowCurrency(\'' + safeId + '\')" title="คลิกเพื่อสลับเป็น 🇹🇭 THB" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-200 transition">🇲🇾 RM</button>'
-          : '<button onclick="toggleRowCurrency(\'' + safeId + '\')" title="คลิกเพื่อสลับเป็น 🇲🇾 RM" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 hover:bg-sky-200 border border-sky-200 transition">🇹🇭 THB</button>';
+        const cObj = getCurrencyObj(curr);
+        const currCls = curr === 'THB'
+          ? 'bg-sky-100 text-sky-800 hover:bg-sky-200 border-sky-200'
+          : (curr === 'MYR' ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 border-amber-200' : 'bg-purple-100 text-purple-800 hover:bg-purple-200 border-purple-200');
+        const currBadgeBtn = '<button onclick="toggleRowCurrency(\'' + safeId + '\')" title="คลิกเพื่อเปลี่ยนสกุลเงิน" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border transition whitespace-nowrap ' + currCls + '">' + escapeHtml(cObj.flag + ' ' + cObj.code) + '</button>';
 
         const payGroup = getPaymentGroup(item);
         const payMeta = getPaymentDisplayMeta(payGroup);
         const payBadgeBtn = '<button onclick="cycleRowPayment(\'' + safeId + '\')" title="คลิกเพื่อเปลี่ยนช่องทางชำระ (Cash / Credit / โอน / E-Wallet)" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border transition whitespace-nowrap ' + payMeta.cls + '">' + payMeta.label + '</button>';
+        let cardBadgeBtn = '';
+        if (payGroup === 'Credit Card') {
+          const cName = String(item.cardName || '').trim();
+          cardBadgeBtn = cName
+            ? '<button onclick="cycleRowCard(\'' + safeId + '\')" title="คลิกเพื่อเปลี่ยนชื่อบัตรเครดิต" class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-violet-50 text-violet-800 hover:bg-violet-100 border border-violet-300 transition whitespace-nowrap">' + escapeHtml(cName) + '</button>'
+            : '<button onclick="cycleRowCard(\'' + safeId + '\')" title="คลิกเพื่อระบุชื่อบัตรเครดิต" class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-slate-50 text-slate-400 hover:text-violet-700 hover:bg-violet-50 border border-slate-200 transition whitespace-nowrap">+ ชื่อบัตร</button>';
+        }
 
         const accName = getTxAccount(item);
         const accMeta = getAccountMeta(accName);
@@ -1727,7 +1967,7 @@
         desktopHtml += '  <td class="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">' + escapeHtml(item.date || '-') + (item.time ? ' <span class="text-slate-400">' + escapeHtml(item.time) + '</span>' : '') + '</td>';
         desktopHtml += '  <td class="py-3 px-4 font-semibold text-slate-900">' + escapeHtml(item.merchant || item.description || '-') + '</td>';
         desktopHtml += '  <td class="py-3 px-4">' + getCategoryBadge(escapeHtml(item.category), item.type) + '</td>';
-        desktopHtml += '  <td class="py-3 px-3 whitespace-nowrap">' + payBadgeBtn + '</td>';
+        desktopHtml += '  <td class="py-3 px-3 whitespace-nowrap"><div class="flex flex-col items-start gap-1">' + payBadgeBtn + cardBadgeBtn + '</div></td>';
         desktopHtml += '  <td class="py-3 px-3 text-center whitespace-nowrap"><div class="flex flex-col items-center gap-1">' + accBadgeBtn + claimBadgeBtn + '</div></td>';
         desktopHtml += '  <td class="py-3 px-3 text-center whitespace-nowrap">' + currBadgeBtn + '</td>';
         desktopHtml += '  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 font-mono text-slate-600">' + escapeHtml(item.source || 'LINE') + '</span></td>';
@@ -1743,7 +1983,7 @@
         mobileHtml += '      <span class="drag-handle inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-50 text-slate-400 hover:text-emerald-600 border border-slate-200/80" title="แตะค้างแล้วลากเพื่อสลับลำดับ">' + gripSvg + '</span>';
         mobileHtml += '      <span class="text-[11px] font-mono text-slate-400">' + escapeHtml(item.date || '-') + (item.time ? ' ' + escapeHtml(item.time) : '') + '</span>';
         mobileHtml += '      ' + currBadgeBtn;
-        mobileHtml += '      ' + payBadgeBtn;
+        mobileHtml += '      ' + payBadgeBtn + (cardBadgeBtn ? ' ' + cardBadgeBtn : '');
         mobileHtml += '    </div>';
         mobileHtml += '    <div class="text-right font-mono text-xs ' + amtClass + '">' + formattedAmt + approxThbHtml + '</div>';
         mobileHtml += '  </div>';
@@ -1884,9 +2124,15 @@
       document.getElementById('formMerchant').value = '';
       document.getElementById('formRemark').value = '';
 
-      const defaultCurr = currentCurrencyView === 'MYR' ? 'MYR' : (currentCurrencyView === 'THB' ? 'THB' : currencySettings.defaultCurrency);
+      populateCurrencySelects();
+      populateCreditCardSelects();
+      const defaultCurr = currentCurrencyView !== 'ALL_THB' ? currentCurrencyView : (currencySettings.defaultCurrency || 'THB');
       document.getElementById('formCurrency').value = defaultCurr;
       updateFormCurrencySymbol();
+
+      document.getElementById('formWallet').value = currentPaymentFilter !== 'ALL' ? currentPaymentFilter : 'Cash';
+      document.getElementById('formCardName').value = currentCardFilter !== 'ALL' ? currentCardFilter : '';
+      toggleFormCardField();
 
       populateAccountSelects();
       const defaultAcc = currentAccountFilter !== 'ALL' ? currentAccountFilter : (currencySettings.defaultAccount || 'Personal');
@@ -1908,6 +2154,8 @@
       document.getElementById('formTxId').value = item.id;
       document.getElementById('txModalTitle').innerText = 'แก้ไขรายการ (' + item.id + ')';
       document.getElementById('formAmount').value = item.amount;
+      populateCurrencySelects();
+      populateCreditCardSelects();
       document.getElementById('formCurrency').value = getTxCurrency(item);
       updateFormCurrencySymbol();
       document.getElementById('formMerchant').value = item.merchant || item.description || '';
@@ -1916,6 +2164,8 @@
       const tParts = String(item.time || '12:00').split(':');
       document.getElementById('formTime').value = String(tParts[0] || '12').padStart(2, '0') + ':' + String(tParts[1] || '00').padStart(2, '0');
       document.getElementById('formWallet').value = getPaymentGroup(item);
+      document.getElementById('formCardName').value = item.cardName || '';
+      toggleFormCardField();
 
       populateAccountSelects();
       document.getElementById('formAccount').value = getTxAccount(item);
@@ -1946,6 +2196,7 @@
         category: document.getElementById('formCategory').value,
         wallet: document.getElementById('formWallet').value,
         paymentMethod: document.getElementById('formWallet').value,
+        cardName: document.getElementById('formWallet').value === 'Credit Card' ? (document.getElementById('formCardName').value || '') : '',
         account: document.getElementById('formAccount').value || 'Personal',
         claimStatus: document.getElementById('formClaimStatus').value || '',
         date: document.getElementById('formDate').value,
@@ -2100,10 +2351,14 @@
             document.getElementById('slipScanningLoader').classList.add('hidden');
             if (resp && resp.success && resp.data) {
               pendingScannedReceipt = resp.data;
+              populateCurrencySelects();
+              populateCreditCardSelects();
               document.getElementById('slipMerchant').value = resp.data.merchant || '';
               document.getElementById('slipTotal').value = resp.data.total || 0;
-              document.getElementById('slipCurrency').value = (resp.data.currency === 'MYR' || resp.data.currency === 'RM') ? 'MYR' : 'THB';
+              document.getElementById('slipCurrency').value = getTxCurrency(resp.data);
               document.getElementById('slipPaymentMethod').value = getPaymentGroup(resp.data);
+              document.getElementById('slipCardName').value = resp.data.cardName || '';
+              toggleSlipCardField();
               populateAccountSelects();
               const slipDefaultAcc = currentAccountFilter !== 'ALL' ? currentAccountFilter : (currencySettings.defaultAccount || 'Personal');
               document.getElementById('slipAccount').value = slipDefaultAcc;
@@ -2136,6 +2391,7 @@
       const slipPay = document.getElementById('slipPaymentMethod').value || 'Cash';
       pendingScannedReceipt.paymentMethod = slipPay;
       pendingScannedReceipt.wallet = slipPay;
+      pendingScannedReceipt.cardName = slipPay === 'Credit Card' ? (document.getElementById('slipCardName').value || '') : '';
       pendingScannedReceipt.account = document.getElementById('slipAccount').value || 'Personal';
       pendingScannedReceipt.claimStatus = document.getElementById('slipClaimStatus').value || '';
       pendingScannedReceipt.category = document.getElementById('slipCategory').value.trim();
@@ -2167,13 +2423,12 @@
       }
 
       let csvContent = '\uFEFF'; // UTF-8 BOM
-      csvContent += 'ID,วันที่,เวลา,บัญชี,สถานะเบิกเงิน,ประเภท,สกุลเงิน,จำนวนเงิน,เทียบเท่าบาท (THB),ร้านค้า/รายการ,หมวดหมู่,ช่องทาง,ที่มา,ลิงก์สลิป,หมายเหตุ\r\n';
+      csvContent += 'ID,วันที่,เวลา,บัญชี,สถานะเบิกเงิน,ประเภท,สกุลเงิน,จำนวนเงิน,เทียบเท่าบาท (THB),ร้านค้า/รายการ,หมวดหมู่,ช่องทาง,ชื่อบัตรเครดิต,ที่มา,ลิงก์สลิป,หมายเหตุ\r\n';
 
-      const rate = getRate();
       exportData.forEach(function(t) {
         const curr = getTxCurrency(t);
         const amt = parseFloat(t.amount) || 0;
-        const thbEquiv = curr === 'MYR' ? (amt * rate).toFixed(2) : amt.toFixed(2);
+        const thbEquiv = (amt * getRate(curr)).toFixed(2);
         const claimLabel = t.claimStatus === 'Pending' ? 'รอเบิก' : (t.claimStatus === 'Claimed' ? 'เบิกแล้ว' : '');
         const row = [
           t.id || '',
@@ -2188,6 +2443,7 @@
           '"' + (t.merchant || '').replace(/"/g, '""') + '"',
           '"' + (t.category || '').replace(/"/g, '""') + '"',
           '"' + getPaymentGroup(t).replace(/"/g, '""') + '"',
+          '"' + String(t.cardName || '').replace(/"/g, '""') + '"',
           t.source || 'LINE',
           '"' + (t.attachmentUrl || '').replace(/"/g, '""') + '"',
           '"' + (t.remark || '').replace(/"/g, '""') + '"'
@@ -2209,7 +2465,10 @@
     // Initial render
     document.addEventListener('DOMContentLoaded', function() {
       populateAccountSelects();
+      populateCurrencySelects();
+      populateCreditCardSelects();
       renderAccountTabs();
+      renderCreditCardTabs();
       updateCurrencyBarUI();
       updateSortUI();
       renderTransactions();

@@ -10,10 +10,10 @@ function ensureSheetsStructure(ss) {
       'ID', 'Date', 'Time', 'Type', 'Amount', 'Merchant', 'Branch', 
       'Category', 'Wallet', 'Payment Method', 'Description', 'Remark', 
       'Subtotal', 'Discount', 'VAT', 'Total', 'Attachment URL', 'Source', 'Created At', 'Currency',
-      'Account', 'Claim Status'
+      'Account', 'Claim Status', 'Card Name'
     ]);
   } else {
-    // Ensure backwards-compatible Columns 20 (Currency), 21 (Account), 22 (Claim Status) headers exist
+    // Ensure backwards-compatible Columns 20 (Currency), 21 (Account), 22 (Claim Status), 23 (Card Name)
     if (!String(txSheet.getRange(1, 20).getValue() || '').trim()) {
       txSheet.getRange(1, 20).setValue('Currency');
     }
@@ -22,6 +22,9 @@ function ensureSheetsStructure(ss) {
     }
     if (!String(txSheet.getRange(1, 22).getValue() || '').trim()) {
       txSheet.getRange(1, 22).setValue('Claim Status');
+    }
+    if (!String(txSheet.getRange(1, 23).getValue() || '').trim()) {
+      txSheet.getRange(1, 23).setValue('Card Name');
     }
   }
 
@@ -40,6 +43,248 @@ function ensureSheetsStructure(ss) {
     accSheet.appendRow(['Personal', 'ส่วนตัว (Personal)', '👤', 'slate', 25000, 3500]);
     accSheet.appendRow(['Company', 'ส่วนกลาง (Company)', '🏢', 'indigo', 50000, 6000]);
   }
+
+  let currSheet = ss.getSheetByName('Currencies');
+  if (!currSheet) {
+    const cfg = getConfig();
+    currSheet = ss.insertSheet('Currencies');
+    currSheet.appendRow(['Code', 'Symbol', 'Flag', 'RateToTHB']);
+    currSheet.appendRow(['THB', '฿', '🇹🇭', 1]);
+    currSheet.appendRow(['MYR', 'RM', '🇲🇾', cfg.MYR_TO_THB_RATE || 8.20]);
+    currSheet.appendRow(['USD', '$', '🇺🇸', 34.50]);
+    currSheet.appendRow(['SGD', 'S$', '🇸🇬', 26.00]);
+    currSheet.appendRow(['JPY', '¥', '🇯🇵', 0.23]);
+  }
+
+  let cardSheet = ss.getSheetByName('CreditCards');
+  if (!cardSheet) {
+    cardSheet = ss.insertSheet('CreditCards');
+    cardSheet.appendRow(['Name', 'Last4', 'Bank', 'BillingDay']);
+    cardSheet.appendRow(['UOB', '', 'UOB', '']);
+    cardSheet.appendRow(['KBank', '', 'Kasikornbank', '']);
+    cardSheet.appendRow(['SCB', '', 'SCB', '']);
+    cardSheet.appendRow(['KTC', '', 'KTC', '']);
+  }
+}
+
+function getCurrenciesWeb() {
+  const cfg = getConfig();
+  const fallback = [
+    { code: 'THB', symbol: '฿', flag: '🇹🇭', rateToTHB: 1 },
+    { code: 'MYR', symbol: 'RM', flag: '🇲🇾', rateToTHB: cfg.MYR_TO_THB_RATE || 8.20 },
+    { code: 'USD', symbol: '$', flag: '🇺🇸', rateToTHB: 34.50 },
+    { code: 'SGD', symbol: 'S$', flag: '🇸🇬', rateToTHB: 26.00 },
+    { code: 'JPY', symbol: '¥', flag: '🇯🇵', rateToTHB: 0.23 }
+  ];
+  try {
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) return fallback;
+
+    ensureSheetsStructure(ss);
+    const currSheet = ss.getSheetByName('Currencies');
+    if (!currSheet) return fallback;
+
+    const rows = currSheet.getDataRange().getDisplayValues();
+    if (rows.length <= 1) return fallback;
+
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const code = normalizeCurrency(rows[i][0], '');
+      if (!code) continue;
+      const built = BUILTIN_CURRENCIES[code] || { symbol: code, flag: '💱', rateToTHB: 1 };
+      const rateVal = parseFloat(String(rows[i][3] || '').replace(/,/g, ''));
+      list.push({
+        code: code,
+        symbol: String(rows[i][1] || built.symbol).trim(),
+        flag: String(rows[i][2] || built.flag).trim(),
+        rateToTHB: code === 'THB' ? 1 : ((!isNaN(rateVal) && rateVal > 0) ? rateVal : built.rateToTHB)
+      });
+    }
+    return list.length > 0 ? list : fallback;
+  } catch (err) {
+    Logger.log('getCurrenciesWeb error: ' + err.toString());
+    return fallback;
+  }
+}
+
+function addCurrencyWeb(code, symbol, flag, rateToTHB) {
+  try {
+    const cleanCode = normalizeCurrency(code, '');
+    if (!cleanCode || !/^[A-Z]{3}$/.test(cleanCode)) {
+      return { success: false, error: 'กรุณาระบุรหัสสกุลเงิน 3 ตัวอักษร (เช่น EUR, CNY, VND, GBP)' };
+    }
+    const rateNum = parseFloat(rateToTHB);
+    if (cleanCode !== 'THB' && (isNaN(rateNum) || rateNum <= 0)) {
+      return { success: false, error: 'กรุณาระบุอัตราแลกเปลี่ยนเทียบเป็นบาทให้ถูกต้อง' };
+    }
+
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const existing = getCurrenciesWeb();
+    for (let i = 0; i < existing.length; i++) {
+      if (existing[i].code === cleanCode) {
+        return { success: false, error: 'มีสกุลเงิน ' + cleanCode + ' อยู่แล้วครับ' };
+      }
+    }
+
+    const built = BUILTIN_CURRENCIES[cleanCode] || { symbol: cleanCode, flag: '💱' };
+    const cleanSym = String(symbol || built.symbol).trim() || cleanCode;
+    const cleanFlag = String(flag || built.flag).trim() || '💱';
+    const finalRate = cleanCode === 'THB' ? 1 : Math.round(rateNum * 10000) / 10000;
+
+    const currSheet = ss.getSheetByName('Currencies');
+    const nextRow = currSheet.getLastRow() + 1;
+    currSheet.getRange(nextRow, 1, 1, 3).setNumberFormat('@');
+    currSheet.getRange(nextRow, 1, 1, 4).setValues([[cleanCode, cleanSym, cleanFlag, finalRate]]);
+    SpreadsheetApp.flush();
+    return { success: true, currency: cleanCode, currencies: getCurrenciesWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function updateCurrencyRateWeb(code, rateToTHB) {
+  try {
+    const cleanCode = normalizeCurrency(code, 'MYR');
+    if (cleanCode === 'THB') return { success: true, code: 'THB', rate: 1, currencies: getCurrenciesWeb() };
+    const rateNum = parseFloat(rateToTHB);
+    if (isNaN(rateNum) || rateNum <= 0 || rateNum > 10000) {
+      return { success: false, error: 'กรุณาระบุอัตราแลกเปลี่ยนที่ถูกต้อง' };
+    }
+    const rounded = Math.round(rateNum * 10000) / 10000;
+
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const currSheet = ss.getSheetByName('Currencies');
+    const rows = currSheet.getDataRange().getDisplayValues();
+    let updated = false;
+    for (let i = 1; i < rows.length; i++) {
+      if (normalizeCurrency(rows[i][0], '') === cleanCode) {
+        currSheet.getRange(i + 1, 4).setValue(rounded);
+        updated = true;
+        break;
+      }
+    }
+    if (!updated) {
+      const built = BUILTIN_CURRENCIES[cleanCode] || { symbol: cleanCode, flag: '💱' };
+      const nextRow = currSheet.getLastRow() + 1;
+      currSheet.getRange(nextRow, 1, 1, 3).setNumberFormat('@');
+      currSheet.getRange(nextRow, 1, 1, 4).setValues([[cleanCode, built.symbol, built.flag, rounded]]);
+    }
+    if (cleanCode === 'MYR') {
+      PropertiesService.getScriptProperties().setProperty('MYR_TO_THB_RATE', String(rounded));
+    }
+    SpreadsheetApp.flush();
+    return { success: true, code: cleanCode, rate: rounded, currencies: getCurrenciesWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function getCreditCardsWeb() {
+  const fallback = [
+    { name: 'UOB', last4: '', bank: 'UOB', billingDay: '' },
+    { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '' },
+    { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
+    { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
+  ];
+  try {
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) return fallback;
+
+    ensureSheetsStructure(ss);
+    const cardSheet = ss.getSheetByName('CreditCards');
+    if (!cardSheet) return fallback;
+
+    const rows = cardSheet.getDataRange().getDisplayValues();
+    if (rows.length <= 1) return fallback;
+
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const name = String(rows[i][0] || '').trim();
+      if (!name) continue;
+      list.push({
+        name: name,
+        last4: String(rows[i][1] || '').replace(/\D/g, '').slice(-4),
+        bank: String(rows[i][2] || '').trim(),
+        billingDay: String(rows[i][3] || '').trim()
+      });
+    }
+    return list.length > 0 ? list : fallback;
+  } catch (err) {
+    Logger.log('getCreditCardsWeb error: ' + err.toString());
+    return fallback;
+  }
+}
+
+function addCreditCardWeb(name, last4, bank) {
+  try {
+    const cleanName = String(name || '').trim().substring(0, 30);
+    if (!cleanName) return { success: false, error: 'กรุณาระบุชื่อบัตรเครดิต' };
+
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const existing = getCreditCardsWeb();
+    for (let i = 0; i < existing.length; i++) {
+      if (existing[i].name.toLowerCase() === cleanName.toLowerCase()) {
+        return { success: false, error: 'มีบัตร "' + existing[i].name + '" อยู่แล้วครับ' };
+      }
+    }
+
+    const cleanLast4 = String(last4 || '').replace(/\D/g, '').slice(-4);
+    const cleanBank = String(bank || cleanName).trim();
+    const cardSheet = ss.getSheetByName('CreditCards');
+    const nextRow = cardSheet.getLastRow() + 1;
+    cardSheet.getRange(nextRow, 1, 1, 4).setNumberFormat('@');
+    cardSheet.getRange(nextRow, 1, 1, 4).setValues([[cleanName, cleanLast4, cleanBank, '']]);
+    SpreadsheetApp.flush();
+    return { success: true, card: cleanName, creditCards: getCreditCardsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function matchCreditCardByLast4OrName(last4, rawName, cardsList) {
+  const list = Array.isArray(cardsList) && cardsList.length ? cardsList : getCreditCardsWeb();
+  const cleanLast4 = String(last4 || '').replace(/\D/g, '').slice(-4);
+  if (cleanLast4 && cleanLast4.length === 4) {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].last4 && list[i].last4 === cleanLast4) {
+        return list[i].name;
+      }
+    }
+  }
+  const cleanRaw = String(rawName || '').trim().toLowerCase();
+  if (cleanRaw) {
+    for (let i = 0; i < list.length; i++) {
+      const cName = list[i].name.toLowerCase();
+      const cBank = String(list[i].bank || '').toLowerCase();
+      if (cleanRaw === cName || (cBank && cleanRaw === cBank) || cleanRaw.indexOf(cName) !== -1) {
+        return list[i].name;
+      }
+    }
+  }
+  return '';
 }
 
 function getAccountsWeb() {
@@ -154,7 +399,7 @@ function applyTextColumnFormats(sheet, startRow, numRows, lastCol) {
     sheet.getRange(startRow, 6, numRows, Math.min(7, lastCol - 5)).setNumberFormat('@');
   }
   if (lastCol >= 17) {
-    sheet.getRange(startRow, 17, numRows, Math.min(6, lastCol - 16)).setNumberFormat('@');
+    sheet.getRange(startRow, 17, numRows, Math.min(7, lastCol - 16)).setNumberFormat('@');
   }
 }
 
@@ -174,6 +419,7 @@ function saveTransactionToSheet(data) {
   const currency = normalizeCurrency(data.currency, config.DEFAULT_CURRENCY);
   const account = resolveAccountName(data.account, null, config.DEFAULT_ACCOUNT || 'Personal');
   const txType = data.type || 'Expense';
+  const cardName = String(data.cardName || '').trim();
 
   // Smart default: Company expenses default to 'Pending' (รอเบิก) unless claimStatus explicitly specified
   let claimStatus = '';
@@ -205,7 +451,8 @@ function saveTransactionToSheet(data) {
     now,
     currency,
     account,
-    claimStatus
+    claimStatus,
+    cardName
   ];
 
   // Format Date, Time, and Text columns as Plain Text ('@') BEFORE writing
@@ -320,6 +567,10 @@ function updateTransactionWeb(id, data) {
     if (data.claimStatus !== undefined) {
       ensureSheetsStructure(ss);
       setPlainTextCell(sheet, rowIndex, 22, normalizeClaimStatus(data.claimStatus));
+    }
+    if (data.cardName !== undefined) {
+      ensureSheetsStructure(ss);
+      setPlainTextCell(sheet, rowIndex, 23, String(data.cardName || '').trim());
     }
 
     return { success: true };
@@ -653,6 +904,44 @@ function updateTransactionClaimWeb(id, claimStatus) {
     setPlainTextCell(sheet, rowIndex, 22, normClaim);
     SpreadsheetApp.flush();
     return { success: true, claimStatus: normClaim };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+/**
+ * Quick 1-click Credit Card Name assignment from Dashboard
+ */
+function updateTransactionCardWeb(id, cardName) {
+  try {
+    const config = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && config.SPREADSHEET_ID) ss = SpreadsheetApp.openById(config.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('Transactions');
+    if (!sheet) throw new Error('Transactions sheet not found');
+
+    const rows = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === String(id).trim()) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+    if (rowIndex === -1) throw new Error('Transaction ID not found: ' + id);
+
+    const cleanCard = String(cardName || '').trim();
+    setPlainTextCell(sheet, rowIndex, 23, cleanCard);
+    if (cleanCard) {
+      setPlainTextCell(sheet, rowIndex, 9, 'Credit Card');
+      setPlainTextCell(sheet, rowIndex, 10, 'Credit Card');
+    }
+    SpreadsheetApp.flush();
+    return { success: true, cardName: cleanCard };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
   }

@@ -57,37 +57,42 @@ function handleLineEvent(event) {
       const text = event.message.text.trim();
       const lower = text.toLowerCase();
 
-      // Command 0: Currency Mode Switch & Exchange Rate ('mode rm', 'mode thb', 'rate 7.70')
-      const isModeMYR = [
-        'mode rm', 'mode myr', 'โหมด rm', 'โหมด myr', 'โหมดมาเลย์', 'rm mode', 'myr mode', 'ใช้ rm', 'เปลี่ยนเป็น rm'
-      ].indexOf(lower) !== -1;
+      // Command 0: Dynamic Currency Mode Switch & Exchange Rate ('mode rm', 'mode sgd', 'mode usd', 'rate 8.20', 'rate sgd 26.2')
+      const isModeMYR = ['mode rm', 'mode myr', 'โหมด rm', 'โหมด myr', 'โหมดมาเลย์', 'rm mode', 'myr mode', 'ใช้ rm', 'เปลี่ยนเป็น rm'].indexOf(lower) !== -1;
+      const isModeTHB = ['mode thb', 'mode baht', 'โหมด thb', 'โหมดไทย', 'โหมดบาท', 'thb mode', 'ใช้ thb', 'เปลี่ยนเป็น thb', 'เปลี่ยนเป็นบาท'].indexOf(lower) !== -1;
+      const dynamicModeMatch = lower.match(/^(?:mode|โหมด|ใช้|เปลี่ยนเป็น)\s+([a-z]{2,4})$/);
 
-      const isModeTHB = [
-        'mode thb', 'mode baht', 'โหมด thb', 'โหมดไทย', 'โหมดบาท', 'thb mode', 'ใช้ thb', 'เปลี่ยนเป็น thb', 'เปลี่ยนเป็นบาท'
-      ].indexOf(lower) !== -1;
+      if (isModeMYR || isModeTHB || dynamicModeMatch) {
+        const currencies = getCurrenciesWeb();
+        const rawTarget = isModeMYR ? 'MYR' : (isModeTHB ? 'THB' : dynamicModeMatch[1]);
+        const targetCurr = normalizeCurrency(rawTarget, '');
+        const foundCurr = currencies.find(function(c) { return c.code === targetCurr; });
 
-      if (isModeMYR || isModeTHB) {
-        const targetCurr = isModeMYR ? 'MYR' : 'THB';
-        setDefaultCurrencyMode(targetCurr);
-        const flagLabel = targetCurr === 'MYR' ? '🇲🇾 มาเลเซีย (RM / MYR)' : '🇹🇭 ไทย (฿ / THB)';
-        const sampleText = targetCurr === 'MYR' ? 'เช่น "กาแฟ 12" จะบันทึกเป็น RM 12.00' : 'เช่น "กาแฟ 65" จะบันทึกเป็น ฿65.00';
+        if (!foundCurr) {
+          const listStr = currencies.map(function(c) { return '• ' + c.flag + ' ' + c.code + ' (' + c.symbol + ')'; }).join('\n');
+          replyLineMessage(replyToken, '❌ ยังไม่มีสกุลเงิน "' + rawTarget.toUpperCase() + '" ในระบบ\n\nสกุลเงินที่มีตอนนี้:\n' + listStr + '\n\n💡 กดปุ่ม "+ เพิ่มสกุลเงิน" ใน Live Dashboard ได้เลยครับ');
+          return;
+        }
+
+        setDefaultCurrencyMode(foundCurr.code);
+        const rateInfo = foundCurr.code === 'THB' ? '' : ('\n📈 เรทปัจจุบัน: 1 ' + foundCurr.code + ' = ' + foundCurr.rateToTHB + ' ฿ (แก้ได้โดยพิมพ์ "rate ' + foundCurr.code.toLowerCase() + ' ' + foundCurr.rateToTHB + '")');
         replyLineMessage(
           replyToken,
           '💱 เปลี่ยนโหมดสกุลเงินหลักเรียบร้อยแล้ว!\n\n' +
-          '📍 โหมดปัจจุบัน: ' + flagLabel + '\n' +
-          '💡 ' + sampleText + '\n' +
-          '✨ หากต้องการระบุสกุลอื่นเป็นครั้งคราว พิมพ์ต่อท้ายได้เลย เช่น "ZUS 13.8 RM" หรือ "ข้าว 60 บาท"\n' +
-          '📈 เรทปัจจุบัน: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿ (แก้ได้โดยพิมพ์ "rate 7.75")'
+          '📍 โหมดปัจจุบัน: ' + foundCurr.flag + ' ' + foundCurr.code + ' (' + foundCurr.symbol + ')\n' +
+          '💡 พิมพ์ "กาแฟ 12" จะบันทึกเป็น ' + formatMoneyAmount(12, foundCurr.code, currencies) + rateInfo
         );
         return;
       }
 
-      const rateMatch = lower.match(/^(?:rate|เรท|อัตราแลกเปลี่ยน)\s*[:=]?\s*([\d.]+)$/);
-      if (rateMatch) {
-        const newRate = parseFloat(rateMatch[1]);
-        const rRes = setExchangeRateWeb(newRate);
+      const rateWithCurrMatch = lower.match(/^(?:rate|เรท|อัตราแลกเปลี่ยน)\s+([a-z]{2,4})\s*[:=]?\s*([\d.]+)$/);
+      const rateDefaultMatch = lower.match(/^(?:rate|เรท|อัตราแลกเปลี่ยน)\s*[:=]?\s*([\d.]+)$/);
+      if (rateWithCurrMatch || rateDefaultMatch) {
+        const targetCode = rateWithCurrMatch ? normalizeCurrency(rateWithCurrMatch[1], 'MYR') : 'MYR';
+        const newRate = parseFloat(rateWithCurrMatch ? rateWithCurrMatch[2] : rateDefaultMatch[1]);
+        const rRes = updateCurrencyRateWeb(targetCode, newRate);
         if (rRes.success) {
-          replyLineMessage(replyToken, '💱 อัปเดตอัตราแลกเปลี่ยนเรียบร้อยแล้ว!\n✅ 1 RM = ' + rRes.rate + ' ฿\n(ใช้คำนวณยอดรวมทั้งบน LINE และ Live Dashboard)');
+          replyLineMessage(replyToken, '💱 อัปเดตอัตราแลกเปลี่ยนเรียบร้อยแล้ว!\n✅ 1 ' + rRes.code + ' = ' + rRes.rate + ' ฿\n(ซิงก์ทั้ง LINE และ Live Dashboard)');
         } else {
           replyLineMessage(replyToken, '❌ ' + rRes.error);
         }
@@ -95,18 +100,21 @@ function handleLineEvent(event) {
       }
 
       if (['mode', 'โหมด', 'สกุลเงิน', 'currency', 'rate', 'เรท'].indexOf(lower) !== -1) {
-        const currFlag = config.DEFAULT_CURRENCY === 'MYR' ? '🇲🇾 RM (MYR)' : '🇹🇭 บาท (THB)';
+        const currencies = getCurrenciesWeb();
+        const currMeta = getCurrencyMeta(config.DEFAULT_CURRENCY, currencies, config);
         const accLabel = getAccountDisplayLabel(config.DEFAULT_ACCOUNT);
+        const ratesText = currencies.filter(function(c) { return c.code !== 'THB'; }).map(function(c) {
+          return '• ' + c.flag + ' 1 ' + c.code + ' = ' + c.rateToTHB + ' ฿';
+        }).join('\n');
         replyLineMessage(
           replyToken,
           '⚙️ ตั้งค่าปัจจุบัน\n\n' +
           '• บัญชีหลัก: ' + accLabel + '\n' +
-          '• สกุลเงินหลัก: ' + currFlag + '\n' +
-          '• อัตราแลกเปลี่ยน: 1 RM = ' + config.MYR_TO_THB_RATE + ' ฿\n\n' +
-          '📌 คำสั่งเปลี่ยนค่า:\n' +
-          '• "acc company" / "acc personal" สลับบัญชี\n' +
-          '• "mode rm" / "mode thb" สลับประเทศ\n' +
-          '• "rate 8.20" ปรับอัตราแลกเปลี่ยน'
+          '• สกุลเงินหลัก: ' + currMeta.flag + ' ' + currMeta.code + ' (' + currMeta.symbol + ')\n\n' +
+          '💱 อัตราแลกเปลี่ยน:\n' + ratesText + '\n\n' +
+          '📌 ตัวอย่างคำสั่งเปลี่ยนค่า:\n' +
+          '• "mode rm" / "mode sgd" / "mode usd" / "mode thb"\n' +
+          '• "rate sgd 26.20" / "rate 8.20"'
         );
         return;
       }
@@ -169,6 +177,32 @@ function handleLineEvent(event) {
           replyLineMessage(replyToken, '⏳ สรุปรายการรอเบิกคืน: ' + pendingData.count + ' รายการ (รวม ≈ ' + formatMoneyAmount(pendingData.totalTHB, 'THB') + ')');
         }
         return;
+      }
+
+      // List registered Credit Cards ('บัตร', 'cards')
+      if (['บัตร', 'cards', 'credit cards', 'บัตรทั้งหมด'].indexOf(lower) !== -1) {
+        const cards = getCreditCardsWeb();
+        const cardLines = cards.map(function(c) {
+          return '• 💳 ' + c.name + (c.last4 ? ' (****' + c.last4 + ')' : '');
+        }).join('\n');
+        replyLineMessage(replyToken, '💳 รายชื่อบัตรเครดิตในระบบ:\n' + cardLines + '\n\n📌 ตัวอย่างการใช้งาน:\n• บันทึก: "Lotus 1250 uob"\n• ดูสรุป: "สรุปบัตร uob"\n• เพิ่มบัตรใหม่: กด "+ เพิ่มบัตร" ใน Live Dashboard');
+        return;
+      }
+
+      // Dynamic Credit Card Summary ('สรุปบัตร uob', 'สรุปบัตร kbank', 'credit uob')
+      const cardSummaryMatch = text.match(/^(?:สรุปบัตรเครดิต|สรุปบัตร|ยอดบัตร|credit)\s+(.+)$/i);
+      if (cardSummaryMatch) {
+        const cards = getCreditCardsWeb();
+        const matchedCard = matchCreditCardByLast4OrName('', cardSummaryMatch[1].trim(), cards);
+        if (matchedCard) {
+          const cardSummary = getFinancialSummary('month', 'Credit Card', '', matchedCard);
+          try {
+            replyLineMessage(replyToken, buildSummaryFlex(cardSummary, config));
+          } catch (cErr) {
+            replyLineMessage(replyToken, '💳 สรุปบัตร ' + matchedCard + ': ' + formatMoneyAmount(cardSummary.expense, 'THB') + ' (' + cardSummary.count + ' รายการ)');
+          }
+          return;
+        }
       }
 
       const isSummaryCompany = [

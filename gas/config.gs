@@ -31,21 +31,89 @@ function getConfig() {
   };
 }
 
+var BUILTIN_CURRENCIES = {
+  THB: { code: 'THB', symbol: '฿', flag: '🇹🇭', rateToTHB: 1 },
+  MYR: { code: 'MYR', symbol: 'RM', flag: '🇲🇾', rateToTHB: 8.20 },
+  USD: { code: 'USD', symbol: '$', flag: '🇺🇸', rateToTHB: 34.50 },
+  SGD: { code: 'SGD', symbol: 'S$', flag: '🇸🇬', rateToTHB: 26.00 },
+  JPY: { code: 'JPY', symbol: '¥', flag: '🇯🇵', rateToTHB: 0.23 },
+  EUR: { code: 'EUR', symbol: '€', flag: '🇪🇺', rateToTHB: 37.00 },
+  GBP: { code: 'GBP', symbol: '£', flag: '🇬🇧', rateToTHB: 43.50 },
+  CNY: { code: 'CNY', symbol: '¥', flag: '🇨🇳', rateToTHB: 4.80 },
+  KRW: { code: 'KRW', symbol: '₩', flag: '🇰🇷', rateToTHB: 0.025 },
+  HKD: { code: 'HKD', symbol: 'HK$', flag: '🇭🇰', rateToTHB: 4.45 },
+  TWD: { code: 'TWD', symbol: 'NT$', flag: '🇹🇼', rateToTHB: 1.07 },
+  AUD: { code: 'AUD', symbol: 'A$', flag: '🇦🇺', rateToTHB: 22.50 },
+  VND: { code: 'VND', symbol: '₫', flag: '🇻🇳', rateToTHB: 0.0014 },
+  IDR: { code: 'IDR', symbol: 'Rp', flag: '🇮🇩', rateToTHB: 0.0022 }
+};
+
 function normalizeCurrency(curr, fallback) {
-  const fb = (fallback && String(fallback).toUpperCase().indexOf('M') === 0) ? 'MYR' : 'THB';
+  const fbRaw = String(fallback || 'THB').trim().toUpperCase();
+  const fb = (fbRaw === 'RM') ? 'MYR' : (/^[A-Z]{3}$/.test(fbRaw) ? fbRaw : 'THB');
   if (!curr) return fb;
   const s = String(curr).trim().toUpperCase();
-  if (s === 'RM' || s === 'MYR' || s === 'RINGGIT' || s === 'ริงกิต' || s === 'MALAYSIA' || s === 'MY') {
-    return 'MYR';
-  }
-  if (s === 'THB' || s === '฿' || s === 'BAHT' || s === 'บาท' || s === 'บ.' || s === 'TH') {
-    return 'THB';
-  }
+  if (s === 'RM' || s === 'MYR' || s === 'RINGGIT' || s === 'ริงกิต' || s === 'MALAYSIA' || s === 'MY') return 'MYR';
+  if (s === 'THB' || s === '฿' || s === 'BAHT' || s === 'บาท' || s === 'บ.' || s === 'TH') return 'THB';
+  if (s === 'USD' || s === '$' || s === 'US$' || s === 'DOLLAR' || s === 'ดอลลาร์') return 'USD';
+  if (s === 'SGD' || s === 'S$' || s === 'SG$' || s === 'สิงคโปร์') return 'SGD';
+  if (s === 'JPY' || s === '¥' || s === 'YEN' || s === 'เยน') return 'JPY';
+  if (s === 'EUR' || s === '€' || s === 'EURO' || s === 'ยูโร') return 'EUR';
+  if (s === 'GBP' || s === '£' || s === 'POUND' || s === 'ปอนด์') return 'GBP';
+  if (s === 'CNY' || s === 'RMB' || s === 'หยวน') return 'CNY';
+  if (s === 'KRW' || s === '₩' || s === 'WON' || s === 'วอน') return 'KRW';
+  if (s === 'HKD' || s === 'HK$') return 'HKD';
+  if (s === 'TWD' || s === 'NT$') return 'TWD';
+  if (s === 'AUD' || s === 'A$') return 'AUD';
+  if (s === 'VND' || s === '₫') return 'VND';
+  if (s === 'IDR' || s === 'RP') return 'IDR';
+  if (/^[A-Z]{3}$/.test(s)) return s;
   return fb;
 }
 
-function getCurrencySymbol(curr) {
-  return normalizeCurrency(curr, 'THB') === 'MYR' ? 'RM' : '฿';
+function getCurrencyMeta(curr, currenciesList, config) {
+  const code = normalizeCurrency(curr, 'THB');
+  if (Array.isArray(currenciesList)) {
+    for (let i = 0; i < currenciesList.length; i++) {
+      if (String(currenciesList[i].code || '').toUpperCase() === code) {
+        return currenciesList[i];
+      }
+    }
+  }
+  const built = BUILTIN_CURRENCIES[code];
+  if (built) {
+    const rate = (code === 'MYR' && config && config.MYR_TO_THB_RATE) ? config.MYR_TO_THB_RATE : built.rateToTHB;
+    return { code: code, symbol: built.symbol, flag: built.flag, rateToTHB: rate };
+  }
+  return { code: code, symbol: code, flag: '💱', rateToTHB: 1 };
+}
+
+function getCurrencySymbol(curr, currenciesList) {
+  return getCurrencyMeta(curr, currenciesList).symbol;
+}
+
+function getCurrencyFlag(curr, currenciesList) {
+  return getCurrencyMeta(curr, currenciesList).flag;
+}
+
+function getRateToTHB(curr, currenciesList, config) {
+  const code = normalizeCurrency(curr, 'THB');
+  if (code === 'THB') return 1;
+  const meta = getCurrencyMeta(code, currenciesList, config);
+  const r = parseFloat(meta.rateToTHB);
+  return (!isNaN(r) && r > 0) ? r : 1;
+}
+
+function formatMoneyAmount(amount, curr, currenciesList) {
+  const code = normalizeCurrency(curr, 'THB');
+  const num = Number(amount) || 0;
+  const sym = getCurrencySymbol(code, currenciesList);
+  const decimals = (code === 'JPY' || code === 'KRW' || code === 'VND' || code === 'IDR') ? 0 : 2;
+  const formatted = num.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  if (sym === '฿' || sym === '$' || sym === '€' || sym === '£' || sym === '¥' || sym === '₩') {
+    return sym + formatted;
+  }
+  return sym + ' ' + formatted;
 }
 
 function normalizePaymentMethod(rawMethod, rawWallet, fallback) {

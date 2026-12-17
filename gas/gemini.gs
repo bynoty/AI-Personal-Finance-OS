@@ -20,14 +20,14 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
     'Supports ALL types of documents: supermarket receipts, restaurant bills, e-pay vouchers, mobile reload / top-up slips (e.g. Celcom, Digi, Maxis, AIS, True, PromptPay, 99 Speedmart, FamilyMart), parking tickets, ATM slips, and bank transfer slips. ' +
     'On reload/top-up vouchers, look for labels like "Amount(RM)", "Amount", "Value", "Reload", or product price (e.g. "Celcom Xpax RM30" -> 30). ' +
     'Always extract the final monetary number as "total" (return numbers only, e.g. 30, 180.10, 65). ' +
-    'CRITICAL CURRENCY DETECTION: Determine "currency" strictly as "MYR" or "THB". Return "MYR" if the receipt shows RM, MYR, Ringgit, SST, Sdn Bhd, Malaysia, Selangor, Kuala Lumpur, Johor, Penang, 99 Speedmart, ZUS Coffee, Econsave, BHPetrol, Petronas, Celcom, Maxis, Digi, or Touch \'n Go. Return "THB" if the receipt shows ฿, THB, Baht, บาท, PromptPay, VAT Thailand, or Thai text. ' +
+    'CRITICAL CURRENCY DETECTION: Determine "currency" as a 3-letter ISO code (e.g. "THB", "MYR", "USD", "SGD", "JPY", "EUR", "GBP", "CNY", "KRW", "HKD", "TWD", "AUD", "VND"). Return "MYR" for RM/Ringgit/Malaysia/SST/Sdn Bhd, "THB" for ฿/Baht/บาท/PromptPay/Thai text, "SGD" for S$/Singapore, "JPY" for ¥/Yen/Japan, "USD" for $/US$/USD, "EUR" for €/Euro, "GBP" for £/Pound. ' +
     'CRITICAL PAYMENT METHOD DETECTION: Inspect the payment/tender section of the receipt carefully and return "paymentMethod" strictly as one of: "Credit Card", "Cash", "Transfer", or "E-Wallet". ' +
-    'Return "Credit Card" if receipt mentions VISA, MASTERCARD, JCB, AMEX, CREDIT, DEBIT, CARD, PAYWAVE, CONTACTLESS, APPROVAL CODE, AID, TRACE NO, or masked card digits (e.g. ****1234). ' +
+    'Return "Credit Card" if receipt mentions VISA, MASTERCARD, JCB, AMEX, CREDIT, DEBIT, CARD, PAYWAVE, CONTACTLESS, APPROVAL CODE, AID, TRACE NO, or masked card digits (e.g. ****1234). Also extract "cardLast4" (the last 4 digits e.g. "1234" if visible, else "") and "cardName" (card issuer/bank name if printed e.g. "UOB", "KBank", "SCB", "KTC", "Maybank", else ""). ' +
     'Return "Cash" if receipt mentions CASH, TUNAI, เงินสด, CHANGE, CHANGE DUE, เงินทอน, or CASH TENDERED. ' +
     'Return "E-Wallet" if receipt mentions Touch \'n Go, TnG, GrabPay, TrueMoney, ShopeePay, Blue Wallet, Boost, or E-Wallet. ' +
     'Return "Transfer" if receipt mentions PromptPay, DuitNow, QR Pay, Bank Transfer, KBank, MAKE by KBank, SCB, Maybank, or CIMB. ' +
     'If payment method is not printed on the receipt, default to "Cash". ' +
-    'Extract: merchant (store or vendor name, e.g. 99 SPEEDMART, FamilyMart), branch, date (YYYY-MM-DD exact date printed on receipt; note Malaysian & Thai receipts use DD/MM/YYYY format e.g. 05/12/2026 -> 2026-12-05; use ' + today + ' if missing or year unclear), time (24-hour HH:MM format, e.g. 5:14 PM -> 17:14, 8:49 AM -> 08:49), currency ("THB" or "MYR"), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total (number), category (Food & Drink/Transportation/Shopping/Utilities/Health/Education/Travel/Others), paymentMethod ("Credit Card"|"Cash"|"Transfer"|"E-Wallet"), wallet. Return valid JSON only without markdown formatting.';
+    'Extract: merchant (store or vendor name, e.g. 99 SPEEDMART, FamilyMart), branch, date (YYYY-MM-DD exact date printed on receipt; note Malaysian & Thai receipts use DD/MM/YYYY format e.g. 05/12/2026 -> 2026-12-05; use ' + today + ' if missing or year unclear), time (24-hour HH:MM format, e.g. 5:14 PM -> 17:14, 8:49 AM -> 08:49), currency (3-letter ISO code), items (array of {item, qty, unitPrice, amount}), subtotal, discount, vat, total (number), category (Food & Drink/Transportation/Shopping/Utilities/Health/Education/Travel/Others), paymentMethod ("Credit Card"|"Cash"|"Transfer"|"E-Wallet"), cardLast4, cardName, wallet. Return valid JSON only without markdown formatting.';
 
   const payload = {
     contents: [
@@ -125,7 +125,19 @@ function extractReceiptWithGemini(imageBlob, apiKey) {
         parsed.paymentMethod = stdPay;
         parsed.wallet = stdPay;
 
-        Logger.log('Receipt parsed successfully with model: ' + modelName + ' Merchant: ' + parsed.merchant + ' Total: ' + parsed.total + ' ' + parsed.currency + ' [' + stdPay + ']');
+        // Auto-match registered Credit Card by last 4 digits or issuer name
+        if (stdPay === 'Credit Card' || parsed.cardLast4) {
+          const matchedCard = matchCreditCardByLast4OrName(parsed.cardLast4, parsed.cardName, getCreditCardsWeb());
+          parsed.cardName = matchedCard || String(parsed.cardName || '').trim();
+          if (matchedCard) {
+            parsed.paymentMethod = 'Credit Card';
+            parsed.wallet = 'Credit Card';
+          }
+        } else {
+          parsed.cardName = '';
+        }
+
+        Logger.log('Receipt parsed successfully with model: ' + modelName + ' Merchant: ' + parsed.merchant + ' Total: ' + parsed.total + ' ' + parsed.currency + ' [' + parsed.paymentMethod + (parsed.cardName ? ':' + parsed.cardName : '') + ']');
         return parsed;
       } else if (json.error) {
         Logger.log('Model ' + modelName + ' error: ' + json.error.message);
@@ -175,6 +187,9 @@ function parseTextLocalRules(text) {
   const cfg = getConfig();
   const defaultCurrency = cfg.DEFAULT_CURRENCY || 'THB';
   const defaultAccount = cfg.DEFAULT_ACCOUNT || 'Personal';
+  const cardsList = getCreditCardsWeb();
+  const currenciesList = getCurrenciesWeb();
+  const customCurrCodes = currenciesList.map(function(c) { return c.code; }).filter(Boolean);
   const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
   const results = [];
 
@@ -183,6 +198,7 @@ function parseTextLocalRules(text) {
     let cleanPart = part;
     let explicitCurrency = null;
     let explicitPayment = null;
+    let explicitCardName = '';
     let explicitAccount = null;
     let explicitClaim = undefined;
 
@@ -204,36 +220,55 @@ function parseTextLocalRules(text) {
       cleanPart = cleanPart.replace(/\s*(?:ส่วนตัว|personal|private)\s*$/i, '').trim();
     }
 
-    // Detect & strip optional payment tags at start/end (e.g. "Lotus 1250 บัตร", "ZUS 13.8 RM credit", "ข้าว 60 เงินสด", "7-11 66 tng")
-    if (/(?:^|\s)(?:บัตรเครดิต|รูดบัตร|บัตร|credit\s*card|credit|visa|mastercard|card|\bcc\b)\s*$/i.test(cleanPart)) {
-      explicitPayment = 'Credit Card';
-      cleanPart = cleanPart.replace(/\s*(?:บัตรเครดิต|รูดบัตร|บัตร|credit\s*card|credit|visa|mastercard|card|\bcc\b)\s*$/i, '');
-    } else if (/(?:^|\s)(?:เงินสด|สด|cash|tunai)\s*$/i.test(cleanPart)) {
-      explicitPayment = 'Cash';
-      cleanPart = cleanPart.replace(/\s*(?:เงินสด|สด|cash|tunai)\s*$/i, '');
-    } else if (/(?:^|\s)(?:tng|touch\s*'?n\s*go|e-?wallet|truemoney|grabpay|shopeepay)\s*$/i.test(cleanPart)) {
-      explicitPayment = 'E-Wallet';
-      cleanPart = cleanPart.replace(/\s*(?:tng|touch\s*'?n\s*go|e-?wallet|truemoney|grabpay|shopeepay)\s*$/i, '');
-    } else if (/(?:^|\s)(?:โอน|promptpay|พร้อมเพย์|duitnow|transfer|\bqr\b)\s*$/i.test(cleanPart)) {
-      explicitPayment = 'Transfer';
-      cleanPart = cleanPart.replace(/\s*(?:โอน|promptpay|พร้อมเพย์|duitnow|transfer|\bqr\b)\s*$/i, '');
+    // Detect & strip registered Credit Card name at end (e.g. "Lotus 1250 uob", "Grab 15 SGD kbank")
+    for (var ci = 0; ci < cardsList.length; ci++) {
+      var cNameEsc = cardsList[ci].name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      var cardRegex = new RegExp('(?:^|\\s)(?:บัตร\\s*)?' + cNameEsc + '\\s*$', 'i');
+      if (cardRegex.test(cleanPart)) {
+        explicitPayment = 'Credit Card';
+        explicitCardName = cardsList[ci].name;
+        cleanPart = cleanPart.replace(cardRegex, '').trim();
+        break;
+      }
+    }
+
+    // Detect & strip optional payment tags at end
+    if (!explicitPayment) {
+      if (/(?:^|\s)(?:บัตรเครดิต|รูดบัตร|บัตร|credit\s*card|credit|visa|mastercard|card|\bcc\b)\s*$/i.test(cleanPart)) {
+        explicitPayment = 'Credit Card';
+        cleanPart = cleanPart.replace(/\s*(?:บัตรเครดิต|รูดบัตร|บัตร|credit\s*card|credit|visa|mastercard|card|\bcc\b)\s*$/i, '');
+      } else if (/(?:^|\s)(?:เงินสด|สด|cash|tunai)\s*$/i.test(cleanPart)) {
+        explicitPayment = 'Cash';
+        cleanPart = cleanPart.replace(/\s*(?:เงินสด|สด|cash|tunai)\s*$/i, '');
+      } else if (/(?:^|\s)(?:tng|touch\s*'?n\s*go|e-?wallet|truemoney|grabpay|shopeepay)\s*$/i.test(cleanPart)) {
+        explicitPayment = 'E-Wallet';
+        cleanPart = cleanPart.replace(/\s*(?:tng|touch\s*'?n\s*go|e-?wallet|truemoney|grabpay|shopeepay)\s*$/i, '');
+      } else if (/(?:^|\s)(?:โอน|promptpay|พร้อมเพย์|duitnow|transfer|\bqr\b)\s*$/i.test(cleanPart)) {
+        explicitPayment = 'Transfer';
+        cleanPart = cleanPart.replace(/\s*(?:โอน|promptpay|พร้อมเพย์|duitnow|transfer|\bqr\b)\s*$/i, '');
+      }
     }
 
     cleanPart = cleanPart.trim();
 
-    // Detect & strip explicit currency markers (e.g. "ZUS 13.8 RM", "RM30 เติมเงิน", "ข้าว 60 บาท", "฿55 กาแฟ")
-    if (/(?:^|\s)(?:rm|myr|ริงกิต)\s*(?=[+-]?\d)/i.test(cleanPart)) {
-      explicitCurrency = 'MYR';
-      cleanPart = cleanPart.replace(/(^|\s)(?:rm|myr|ริงกิต)\s*(?=[+-]?\d)/i, '$1');
-    } else if (/(?:\d)\s*(?:rm|myr|ริงกิต)\s*$/i.test(cleanPart)) {
-      explicitCurrency = 'MYR';
-      cleanPart = cleanPart.replace(/\s*(?:rm|myr|ริงกิต)\s*$/i, '');
-    } else if (/(?:^|\s)(?:thb|฿)\s*(?=[+-]?\d)/i.test(cleanPart)) {
-      explicitCurrency = 'THB';
-      cleanPart = cleanPart.replace(/(^|\s)(?:thb|฿)\s*(?=[+-]?\d)/i, '$1');
-    } else if (/(?:\d)\s*(?:thb|บาท|บ\.|฿)\s*$/i.test(cleanPart)) {
-      explicitCurrency = 'THB';
-      cleanPart = cleanPart.replace(/\s*(?:thb|บาท|บ\.|฿)\s*$/i, '');
+    // Detect & strip explicit currency markers (dynamic across THB, MYR/RM, USD/$, SGD/S$, JPY/¥, EUR/€, GBP/£, + custom codes)
+    const currPatternTokens = ['rm', 'myr', 'ริงกิต', 'thb', 'บาท', 'บ\\.', '฿', 'usd', 'us\\$', '\\$', 'sgd', 's\\$', 'jpy', 'yen', 'เยน', '¥', 'eur', '€', 'gbp', '£', 'cny', 'rmb', 'หยวน', 'krw', '₩', 'hkd', 'twd', 'aud', 'vnd', 'idr'];
+    for (var cc = 0; cc < customCurrCodes.length; cc++) {
+      var lc = customCurrCodes[cc].toLowerCase();
+      if (currPatternTokens.indexOf(lc) === -1) currPatternTokens.push(lc);
+    }
+    const currUnion = currPatternTokens.join('|');
+    const prefixCurrRe = new RegExp('(^|\\s)(' + currUnion + ')\\s*(?=[+-]?\\d)', 'i');
+    const suffixCurrRe = new RegExp('(\\d)\\s*(' + currUnion + ')\\s*$', 'i');
+
+    const preM = cleanPart.match(prefixCurrRe);
+    const sufM = !preM ? cleanPart.match(suffixCurrRe) : null;
+    if (preM) {
+      explicitCurrency = normalizeCurrency(preM[2], defaultCurrency);
+      cleanPart = cleanPart.replace(prefixCurrRe, '$1');
+    } else if (sufM) {
+      explicitCurrency = normalizeCurrency(sufM[2], defaultCurrency);
+      cleanPart = cleanPart.replace(new RegExp('\\s*(?:' + currUnion + ')\\s*$', 'i'), '');
     }
 
     cleanPart = cleanPart.trim();
@@ -293,7 +328,8 @@ function parseTextLocalRules(text) {
       source: 'GAS-Rule',
       currency: resolvedCurrency,
       account: resolvedAccount,
-      claimStatus: resolvedClaim
+      claimStatus: resolvedClaim,
+      cardName: explicitCardName
     });
   }
 

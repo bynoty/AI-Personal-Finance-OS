@@ -34,6 +34,7 @@ function getAllTransactions() {
     const currency = rawCurrency ? normalizeCurrency(rawCurrency, 'THB') : 'THB';
     const account = String(row[20] || '').trim() || 'Personal';
     const claimStatus = normalizeClaimStatus(row[21]);
+    const cardName = String(row[22] || '').trim();
 
     transactions.push({
       id: String(row[0] || '').trim(),
@@ -58,7 +59,8 @@ function getAllTransactions() {
       currency: currency,
       currencyTagged: Boolean(rawCurrency),
       account: account,
-      claimStatus: claimStatus
+      claimStatus: claimStatus,
+      cardName: cardName
     });
   }
 
@@ -72,32 +74,31 @@ function getAllTransactions() {
  * @param {string} [accountFilter] - optional account name ('Personal', 'Company', or custom)
  * @returns {object} Summary data with THB, MYR, payment, account, and pending claim breakdown
  */
-function getFinancialSummary(period, paymentFilter, accountFilter) {
+function getFinancialSummary(period, paymentFilter, accountFilter, cardFilter) {
   const config = getConfig();
+  const currenciesList = getCurrenciesWeb();
   const allTx = getAllTransactions();
   const now = new Date();
   const todayStr = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM-dd');
   const currentMonthStr = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM');
   const currency = config.CURRENCY || '฿';
-  const rate = config.MYR_TO_THB_RATE || 7.70;
+  const rate = getRateToTHB('MYR', currenciesList, config);
   const targetPayment = paymentFilter ? normalizePaymentMethod(paymentFilter, '', '') : '';
   const targetAccount = accountFilter ? String(accountFilter).trim() : '';
+  const targetCard = cardFilter ? String(cardFilter).trim() : '';
 
-  let thbIncome = 0;
-  let thbExpense = 0;
-  let thbCount = 0;
-
-  let myrIncome = 0;
-  let myrExpense = 0;
-  let myrCount = 0;
-
-  let pendingClaimTHB = 0;
-  let pendingClaimCount = 0;
-
+  let totalIncomeTHB = 0;
+  let totalExpenseTHB = 0;
+  let thbIncome = 0, thbExpense = 0, thbCount = 0;
+  let myrIncome = 0, myrExpense = 0, myrCount = 0;
+  let pendingClaimTHB = 0, pendingClaimCount = 0;
   let count = 0;
+
   const catMap = {};
   const paymentExpenseTHB = { 'Cash': 0, 'Credit Card': 0, 'Transfer': 0, 'E-Wallet': 0 };
   const accountExpenseTHB = {};
+  const currencyTotals = {};
+  const cardExpenseTHB = {};
 
   for (let i = 0; i < allTx.length; i++) {
     const tx = allTx[i];
@@ -105,13 +106,9 @@ function getFinancialSummary(period, paymentFilter, accountFilter) {
     if (!txDate) continue;
 
     let match = false;
-    if (period === 'today') {
-      match = (txDate === todayStr || txDate.indexOf(todayStr) === 0);
-    } else if (period === 'all') {
-      match = true;
-    } else {
-      match = (txDate.indexOf(currentMonthStr) === 0);
-    }
+    if (period === 'today') match = (txDate === todayStr || txDate.indexOf(todayStr) === 0);
+    else if (period === 'all') match = true;
+    else match = (txDate.indexOf(currentMonthStr) === 0);
     if (!match) continue;
 
     const txPaymentGroup = normalizePaymentMethod(tx.paymentMethod, tx.wallet, 'Cash');
@@ -120,19 +117,31 @@ function getFinancialSummary(period, paymentFilter, accountFilter) {
     const txAccount = String(tx.account || 'Personal').trim() || 'Personal';
     if (targetAccount && txAccount.toLowerCase() !== targetAccount.toLowerCase()) continue;
 
+    const txCard = String(tx.cardName || '').trim();
+    if (targetCard && txCard.toLowerCase() !== targetCard.toLowerCase()) continue;
+
     count++;
     const amt = Number(tx.amount) || Number(tx.total) || 0;
     const curr = normalizeCurrency(tx.currency, 'THB');
-    const amtTHB = curr === 'MYR' ? (amt * rate) : amt;
+    const cRate = getRateToTHB(curr, currenciesList, config);
+    const amtTHB = amt * cRate;
+
+    if (!currencyTotals[curr]) currencyTotals[curr] = { expense: 0, income: 0, count: 0 };
+    currencyTotals[curr].count++;
+    if (tx.type === 'Income') {
+      currencyTotals[curr].income += amt;
+      totalIncomeTHB += amtTHB;
+    } else {
+      currencyTotals[curr].expense += amt;
+      totalExpenseTHB += amtTHB;
+    }
 
     if (curr === 'MYR') {
       myrCount++;
-      if (tx.type === 'Income') myrIncome += amt;
-      else myrExpense += amt;
-    } else {
+      if (tx.type === 'Income') myrIncome += amt; else myrExpense += amt;
+    } else if (curr === 'THB') {
       thbCount++;
-      if (tx.type === 'Income') thbIncome += amt;
-      else thbExpense += amt;
+      if (tx.type === 'Income') thbIncome += amt; else thbExpense += amt;
     }
 
     if (tx.claimStatus === 'Pending') {
@@ -143,16 +152,16 @@ function getFinancialSummary(period, paymentFilter, accountFilter) {
     if (tx.type !== 'Income') {
       paymentExpenseTHB[txPaymentGroup] = (paymentExpenseTHB[txPaymentGroup] || 0) + amtTHB;
       accountExpenseTHB[txAccount] = (accountExpenseTHB[txAccount] || 0) + amtTHB;
+      if (txPaymentGroup === 'Credit Card' && txCard) {
+        cardExpenseTHB[txCard] = (cardExpenseTHB[txCard] || 0) + amtTHB;
+      }
       const cat = tx.category || 'General';
       if (!catMap[cat]) catMap[cat] = { amountTHB: 0, thb: 0, myr: 0 };
       catMap[cat].amountTHB += amtTHB;
       if (curr === 'MYR') catMap[cat].myr += amt;
-      else catMap[cat].thb += amt;
+      else if (curr === 'THB') catMap[cat].thb += amt;
     }
   }
-
-  const totalIncomeTHB = thbIncome + (myrIncome * rate);
-  const totalExpenseTHB = thbExpense + (myrExpense * rate);
 
   const categories = [];
   for (const cat in catMap) {
@@ -166,17 +175,20 @@ function getFinancialSummary(period, paymentFilter, accountFilter) {
   categories.sort(function(a, b) { return b.amount - a.amount; });
 
   const roundedAccountMap = {};
-  for (const acc in accountExpenseTHB) {
-    roundedAccountMap[acc] = Math.round(accountExpenseTHB[acc] * 100) / 100;
-  }
+  for (const acc in accountExpenseTHB) roundedAccountMap[acc] = Math.round(accountExpenseTHB[acc] * 100) / 100;
+  const roundedCardMap = {};
+  for (const cd in cardExpenseTHB) roundedCardMap[cd] = Math.round(cardExpenseTHB[cd] * 100) / 100;
 
   return {
     period: period,
     paymentFilter: targetPayment || '',
     accountFilter: targetAccount || '',
+    cardFilter: targetCard || '',
     dateStr: period === 'today' ? todayStr : currentMonthStr,
     currency: currency,
     rate: rate,
+    currenciesList: currenciesList,
+    currencyTotals: currencyTotals,
     income: Math.round(totalIncomeTHB * 100) / 100,
     expense: Math.round(totalExpenseTHB * 100) / 100,
     balance: Math.round((totalIncomeTHB - totalExpenseTHB) * 100) / 100,
@@ -195,6 +207,7 @@ function getFinancialSummary(period, paymentFilter, accountFilter) {
       'E-Wallet': Math.round(paymentExpenseTHB['E-Wallet'] * 100) / 100
     },
     accountExpenseTHB: roundedAccountMap,
+    cardExpenseTHB: roundedCardMap,
     pendingClaimTHB: Math.round(pendingClaimTHB * 100) / 100,
     pendingClaimCount: pendingClaimCount,
     count: count,
@@ -207,10 +220,12 @@ function getFinancialSummary(period, paymentFilter, accountFilter) {
  */
 function getPendingClaimsSummary() {
   const config = getConfig();
-  const rate = config.MYR_TO_THB_RATE || 7.70;
+  const currenciesList = getCurrenciesWeb();
+  const rate = getRateToTHB('MYR', currenciesList, config);
   const allTx = getAllTransactions();
   let thbTotal = 0;
   let myrTotal = 0;
+  let totalTHB = 0;
   const items = [];
 
   for (let i = 0; i < allTx.length; i++) {
@@ -218,8 +233,10 @@ function getPendingClaimsSummary() {
     if (tx.claimStatus !== 'Pending') continue;
     const amt = Number(tx.amount) || Number(tx.total) || 0;
     const curr = normalizeCurrency(tx.currency, 'THB');
+    const cRate = getRateToTHB(curr, currenciesList, config);
+    totalTHB += amt * cRate;
     if (curr === 'MYR') myrTotal += amt;
-    else thbTotal += amt;
+    else if (curr === 'THB') thbTotal += amt;
     items.push({
       id: tx.id,
       date: tx.date,
@@ -232,10 +249,11 @@ function getPendingClaimsSummary() {
 
   return {
     rate: rate,
+    currenciesList: currenciesList,
     count: items.length,
     thbTotal: Math.round(thbTotal * 100) / 100,
     myrTotal: Math.round(myrTotal * 100) / 100,
-    totalTHB: Math.round((thbTotal + myrTotal * rate) * 100) / 100,
+    totalTHB: Math.round(totalTHB * 100) / 100,
     items: items
   };
 }
