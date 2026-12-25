@@ -277,6 +277,15 @@ function parseTextLocalRules(text) {
     let amount = 0;
     let explicitType = null;
 
+    // Handle leading '+' or '-' before merchant/item name (e.g. "+ค่าคอม 2000", "+โบนัส 1500 RM", "+เงินเข้า 500")
+    if (cleanPart.startsWith('+')) {
+      explicitType = 'Income';
+      cleanPart = cleanPart.substring(1).trim();
+    } else if (cleanPart.startsWith('-') && !/^-\d/.test(cleanPart)) {
+      explicitType = 'Expense';
+      cleanPart = cleanPart.substring(1).trim();
+    }
+
     // Pattern 1: "[Name] [Amount]" — supports shop names with digits/hyphens like "7-11 66", "99 Speedmart 30", "3BB 590"
     var match1 = cleanPart.match(/^(.+?)\s+[:=-]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:b)?$/i);
     if (!match1) {
