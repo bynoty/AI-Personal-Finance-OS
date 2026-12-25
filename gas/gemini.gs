@@ -351,24 +351,27 @@ function parseTextLocalRules(text) {
 function categorizeByKeywords(name, explicitType) {
   const lower = name.toLowerCase();
 
-  // Income
+  // Income (skipped only if user explicitly prefixed with '-')
   const incomeKeywords = [
-    'เงินเดือน', 'โอที', 'โบนัส', 'ปันผล', 'ดอกเบี้ย', 'เงินคืน', 'ขายของ', 'รายได้', 'จ้าง', 'คอมมิชชั่น',
-    'salary', 'bonus', 'dividend', 'interest', 'refund', 'income', 'earning', 'revenue', 'freelance'
+    'เงินเดือน', 'โอที', 'โบนัส', 'ปันผล', 'ดอกเบี้ย', 'เงินคืน', 'คืนเงิน', 'โอนคืน', 'คืนค่า', 'ได้คืน',
+    'รับโอน', 'รับเงิน', 'เงินเข้า', 'โอนเข้า', 'ขายของ', 'รายได้', 'จ้าง', 'คอมมิชชั่น',
+    'salary', 'bonus', 'dividend', 'interest', 'refund', 'cashback', 'reimburse', 'income', 'earning', 'revenue', 'freelance', 'received'
   ];
-  for (var i = 0; i < incomeKeywords.length; i++) {
-    if (lower.indexOf(incomeKeywords[i]) !== -1) {
-      return {
-        type: 'Income',
-        category: lower.indexOf('salary') !== -1 || lower.indexOf('เงินเดือน') !== -1 ? 'Salary' : 'Other Income',
-        wallet: 'Bank',
-        paymentMethod: 'Transfer'
-      };
+  if (explicitType !== 'Expense') {
+    for (var i = 0; i < incomeKeywords.length; i++) {
+      if (lower.indexOf(incomeKeywords[i]) !== -1) {
+        return {
+          type: 'Income',
+          category: lower.indexOf('salary') !== -1 || lower.indexOf('เงินเดือน') !== -1 ? 'Salary' : 'Other Income',
+          wallet: 'Transfer',
+          paymentMethod: 'Transfer'
+        };
+      }
     }
   }
 
   if (explicitType === 'Income') {
-    return { type: 'Income', category: 'Other Income', wallet: 'Bank', paymentMethod: 'Transfer' };
+    return { type: 'Income', category: 'Other Income', wallet: 'Transfer', paymentMethod: 'Transfer' };
   }
 
   // Utilities & Bills (ค่าโทร, เติมเงิน, ค่าน้ำ, ค่าไฟ, เน็ต)
