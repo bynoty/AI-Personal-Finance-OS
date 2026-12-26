@@ -1,0 +1,103 @@
+name: Deploy Google Apps Script
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'gas/**'
+      - 'scripts/sync-gas-templates.cjs'
+      - '.github/workflows/deploy-gas.yml'
+  workflow_dispatch:
+    inputs:
+      description:
+        description: 'Deployment description (optional)'
+        required: false
+        default: ''
+
+concurrency:
+  group: gas-deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      GAS_DEPLOYMENT_ID: AKfycbyiTW6LVd3XSsYH6N6JXruDl1s7N7FH0kmxxqacV3sJtwWUWiTgGUOAj7iUqzV0JLyr
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify GAS & Dashboard JS syntax
+        run: |
+          node -e "
+          const fs = require('fs');
+          const html = fs.readFileSync('gas/dashboard.html', 'utf8');
+          if (html.includes('<?') || html.includes('?>')) {
+            console.error('FAIL: Found blocking scriptlet tags in gas/dashboard.html');
+            process.exit(1);
+          }
+          const inlineScripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].filter(m => !m[0].includes('src='));
+          if (inlineScripts.length === 0) {
+            console.error('FAIL: No inline script found in gas/dashboard.html');
+            process.exit(1);
+          }
+          inlineScripts.forEach((m, i) => new Function(m[1]));
+          fs.readdirSync('gas').filter(f => f.endsWith('.gs')).forEach(f => {
+            new Function(fs.readFileSync('gas/' + f, 'utf8'));
+          });
+          console.log('PASS: All .gs files and dashboard.html inline scripts parsed cleanly');
+          "
+
+      - name: Verify gasTemplates sync & TypeScript lint
+        run: |
+          node scripts/sync-gas-templates.cjs
+          npm run lint
+
+      - name: Check CLASPRC_JSON secret
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then
+            echo "::error::Missing CLASPRC_JSON secret! Go to GitHub Repo -> Settings -> Secrets and variables -> Actions -> New repository secret named CLASPRC_JSON and paste the contents of ~/.clasprc.json"
+            exit 1
+          fi
+
+      - name: Configure clasp credentials
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+
+      - name: Install clasp
+        run: npm install -g @google/clasp
+
+      - name: Push & Deploy to Google Apps Script
+        env:
+          MANUAL_DESC: ${{ github.event.inputs.description }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          DESC="${MANUAL_DESC:-$COMMIT_MSG}"
+          DESC="$(echo "$DESC" | head -n 1 | cut -c1-120)"
+          if [ -z "$DESC" ]; then
+            DESC="Auto-deploy from GitHub Actions (${GITHUB_SHA::7})"
+          fi
+          echo "Deploying with description: $DESC"
+          cd gas
+          clasp push -f
+          clasp deploy --deploymentId "$GAS_DEPLOYMENT_ID" --description "$DESC"
+
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
