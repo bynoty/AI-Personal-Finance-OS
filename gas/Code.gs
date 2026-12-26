@@ -25,8 +25,7 @@ function doGet(e) {
       return ContentService.createTextOutput(resp.getContentText()).setMimeType(ContentService.MimeType.JSON);
     }
 
-    const html = HtmlService.createTemplateFromFile('dashboard')
-      .evaluate()
+    const html = HtmlService.createHtmlOutputFromFile('dashboard')
       .setTitle('AI Personal Finance OS')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');

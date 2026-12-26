@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI Personal Finance OS - Live Web App</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -773,32 +773,87 @@
 
   <!-- ==================== LOGIC & SCRIPTS ==================== -->
   <script>
-    let transactions = <?!= JSON.stringify(getAllTransactions()) ?> || [];
-    let accountsList = <?!= JSON.stringify(getAccountsWeb()) ?> || [
+    const CACHE_KEY = 'FIN_OS_DASHBOARD_CACHE_V1';
+    let isInitialLoading = true;
+    let transactions = [];
+    let accountsList = [
       { name: 'Personal', label: 'ส่วนตัว (Personal)', icon: '👤', color: 'slate', budgetTHB: 25000, budgetMYR: 3500 },
       { name: 'Company', label: 'ส่วนกลาง (Company)', icon: '🏢', color: 'indigo', budgetTHB: 50000, budgetMYR: 6000 }
     ];
-    let currenciesList = <?!= JSON.stringify(getCurrenciesWeb()) ?> || [
+    let currenciesList = [
       { code: 'THB', symbol: '฿', flag: '🇹🇭', rateToTHB: 1 },
       { code: 'MYR', symbol: 'RM', flag: '🇲🇾', rateToTHB: 8.20 },
       { code: 'USD', symbol: '$', flag: '🇺🇸', rateToTHB: 34.50 },
       { code: 'SGD', symbol: 'S$', flag: '🇸🇬', rateToTHB: 26.00 },
       { code: 'JPY', symbol: '¥', flag: '🇯🇵', rateToTHB: 0.23 }
     ];
-    let creditCardsList = <?!= JSON.stringify(getCreditCardsWeb()) ?> || [
+    let creditCardsList = [
       { name: 'UOB', last4: '', bank: 'UOB', billingDay: '' },
       { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '' },
       { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
       { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
     ];
-    let paymentMethodsList = <?!= JSON.stringify(getPaymentMethodsWeb()) ?> || [
+    let paymentMethodsList = [
       { name: 'Cash', label: 'เงินสด (Cash)', icon: '💵' },
       { name: 'Credit Card', label: 'บัตรเครดิต (Credit)', icon: '💳' },
       { name: 'Transfer', label: 'โอน/QR', icon: '📱' },
       { name: 'E-Wallet', label: 'E-Wallet', icon: '📲' }
     ];
     let activeManageTab = 'accounts';
-    let currencySettings = <?!= JSON.stringify(getCurrencySettingsWeb()) ?> || { defaultCurrency: 'THB', defaultAccount: 'Personal', myrToThbRate: 8.20 };
+    let currencySettings = { defaultCurrency: 'THB', defaultAccount: 'Personal', myrToThbRate: 8.20 };
+
+    function loadCacheSnapshot() {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (!raw) return false;
+        const snap = JSON.parse(raw);
+        if (snap && Array.isArray(snap.transactions)) {
+          transactions = snap.transactions;
+          if (Array.isArray(snap.accounts) && snap.accounts.length) accountsList = snap.accounts;
+          if (Array.isArray(snap.currencies) && snap.currencies.length) currenciesList = snap.currencies;
+          if (Array.isArray(snap.creditCards) && snap.creditCards.length) creditCardsList = snap.creditCards;
+          if (Array.isArray(snap.paymentMethods) && snap.paymentMethods.length) paymentMethodsList = snap.paymentMethods;
+          if (snap.currencySettings) currencySettings = snap.currencySettings;
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function saveCacheSnapshot() {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({
+          ts: Date.now(),
+          transactions: transactions,
+          accounts: accountsList,
+          currencies: currenciesList,
+          creditCards: creditCardsList,
+          paymentMethods: paymentMethodsList,
+          currencySettings: currencySettings
+        }));
+      } catch (e) {}
+    }
+
+    function applyBootstrapPayload(data) {
+      if (!data) return;
+      transactions = Array.isArray(data.transactions) ? data.transactions : [];
+      if (Array.isArray(data.accounts) && data.accounts.length) accountsList = data.accounts;
+      if (Array.isArray(data.currencies) && data.currencies.length) currenciesList = data.currencies;
+      if (Array.isArray(data.creditCards) && data.creditCards.length) creditCardsList = data.creditCards;
+      if (Array.isArray(data.paymentMethods) && data.paymentMethods.length) paymentMethodsList = data.paymentMethods;
+      if (data.currencySettings) currencySettings = data.currencySettings;
+      isInitialLoading = false;
+      saveCacheSnapshot();
+      populateAccountSelects();
+      populateCurrencySelects();
+      populateCreditCardSelects();
+      populatePaymentSelects();
+      renderAccountTabs();
+      renderPaymentTabs();
+      renderCreditCardTabs();
+      updateCurrencyBarUI();
+      renderTransactions();
+    }
     let currentAccountFilter = 'ALL'; // 'ALL', 'Personal', 'Company', or custom account name
     let currentClaimFilter = 'ALL'; // 'ALL', 'Pending', 'Claimed', 'NONE'
     let currentCurrencyView = 'ALL_THB'; // 'ALL_THB', or any currency code like 'THB', 'MYR', 'USD', 'SGD', 'JPY'
@@ -2351,32 +2406,31 @@
     }
 
     // ==================== REFRESH & CRUD ====================
-    function refreshData() {
+    function refreshData(silent, forceRefresh) {
       const btn = document.getElementById('refreshBtn');
       const icon = document.getElementById('refreshIcon');
       const text = document.getElementById('refreshText');
 
       icon.classList.add('animate-spin');
-      text.innerText = 'โหลด...';
+      text.innerText = silent ? 'ซิงก์...' : 'โหลด...';
       btn.disabled = true;
 
       google.script.run
         .withSuccessHandler(function(data) {
-          transactions = data || [];
-          renderAccountTabs();
-          renderTransactions();
+          applyBootstrapPayload(data);
           icon.classList.remove('animate-spin');
           text.innerText = 'รีเฟรช';
           btn.disabled = false;
-          showToast('รีเฟรชข้อมูลเรียบร้อยแล้ว');
+          if (!silent) showToast('รีเฟรชข้อมูลล่าสุดเรียบร้อยแล้ว');
         })
         .withFailureHandler(function(err) {
-          alert('ไม่สามารถดึงข้อมูลได้: ' + (err.message || err));
+          isInitialLoading = false;
           icon.classList.remove('animate-spin');
           text.innerText = 'รีเฟรช';
           btn.disabled = false;
+          if (!silent) alert('ไม่สามารถดึงข้อมูลได้: ' + (err.message || err));
         })
-        .getAllTransactions();
+        .getDashboardBootstrapData(forceRefresh !== false);
     }
 
     // Modal 1: Add / Edit Transaction
@@ -2747,8 +2801,9 @@
       showToast('ส่งออกไฟล์ CSV (' + exportData.length + ' รายการ) เรียบร้อยแล้ว', '📥');
     }
 
-    // Initial render
+    // Initial render: Instant Shell from localStorage + background live sync from Google Sheet
     document.addEventListener('DOMContentLoaded', function() {
+      const hasCache = loadCacheSnapshot();
       populateAccountSelects();
       populateCurrencySelects();
       populateCreditCardSelects();
@@ -2758,9 +2813,20 @@
       renderCreditCardTabs();
       updateCurrencyBarUI();
       updateSortUI();
-      renderTransactions();
+
+      if (hasCache) {
+        isInitialLoading = false;
+        renderTransactions();
+      } else {
+        document.getElementById('desktopTableBody').innerHTML = '<tr><td colspan="11" class="py-10 text-center text-slate-400 font-semibold">⏳ กำลังโหลดข้อมูลจาก Google Sheet...</td></tr>';
+        document.getElementById('mobileCardList').innerHTML = '<div class="py-10 text-center text-slate-400 text-xs font-semibold">⏳ กำลังโหลดข้อมูลจาก Google Sheet...</div>';
+      }
+
       initSortableLists();
       initDragToScroll();
+
+      // Fetch fresh live data in 1 single-pass RPC call
+      refreshData(true, false);
     });
   </script>
 </body>

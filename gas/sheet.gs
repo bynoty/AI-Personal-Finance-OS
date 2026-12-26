@@ -154,6 +154,7 @@ function addCurrencyWeb(code, symbol, flag, rateToTHB) {
     currSheet.getRange(nextRow, 1, 1, 3).setNumberFormat('@');
     currSheet.getRange(nextRow, 1, 1, 4).setValues([[cleanCode, cleanSym, cleanFlag, finalRate]]);
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, currency: cleanCode, currencies: getCurrenciesWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
@@ -197,6 +198,7 @@ function updateCurrencyRateWeb(code, rateToTHB) {
       PropertiesService.getScriptProperties().setProperty('MYR_TO_THB_RATE', String(rounded));
     }
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, code: cleanCode, rate: rounded, currencies: getCurrenciesWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
@@ -268,6 +270,7 @@ function addCreditCardWeb(name, last4, bank) {
     cardSheet.getRange(nextRow, 1, 1, 4).setNumberFormat('@');
     cardSheet.getRange(nextRow, 1, 1, 4).setValues([[cleanName, cleanLast4, cleanBank, '']]);
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, card: cleanName, creditCards: getCreditCardsWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
@@ -325,6 +328,7 @@ function deleteAccountWeb(name) {
       setDefaultAccountMode('Personal');
     }
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, accounts: getAccountsWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
@@ -359,6 +363,7 @@ function deleteCurrencyWeb(code) {
       setDefaultCurrencyMode('THB');
     }
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, currencies: getCurrenciesWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
@@ -387,6 +392,7 @@ function deleteCreditCardWeb(name) {
     }
     if (!deleted) return { success: false, error: 'ไม่พบบัตร "' + clean + '"' };
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, creditCards: getCreditCardsWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
@@ -455,6 +461,7 @@ function addPaymentMethodWeb(name, icon) {
     sheet.getRange(nextRow, 1, 1, 3).setNumberFormat('@');
     sheet.getRange(nextRow, 1, 1, 3).setValues([[cleanName, cleanName, cleanIcon]]);
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, paymentMethod: cleanName, paymentMethods: getPaymentMethodsWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
@@ -486,10 +493,196 @@ function deletePaymentMethodWeb(name) {
     }
     if (!deleted) return { success: false, error: 'ไม่พบช่องทาง "' + clean + '"' };
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, paymentMethods: getPaymentMethodsWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
   }
+}
+
+function clearMetadataCache() {
+  try {
+    CacheService.getScriptCache().remove('FIN_META_V1');
+  } catch (e) {}
+}
+
+/**
+ * Single-pass fast bootstrap loader for Live Dashboard.
+ * Opens the Spreadsheet ONCE, caches metadata in CacheService (5 min), and returns everything in 1 RPC call.
+ */
+function getDashboardBootstrapData(forceRefresh) {
+  const cfg = getConfig();
+  let ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (!ss && cfg.SPREADSHEET_ID) {
+    try { ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID); } catch (e) {}
+  }
+
+  let meta = null;
+  const cache = (typeof CacheService !== 'undefined') ? CacheService.getScriptCache() : null;
+
+  if (forceRefresh && cache) {
+    try { cache.remove('FIN_META_V1'); } catch (e) {}
+  } else if (cache) {
+    try {
+      const cachedStr = cache.get('FIN_META_V1');
+      if (cachedStr) meta = JSON.parse(cachedStr);
+    } catch (e) {}
+  }
+
+  if (!meta) {
+    const accounts = [];
+    const currencies = [];
+    const creditCards = [];
+    const paymentMethods = [];
+
+    if (ss) {
+      const accSheet = ss.getSheetByName('Accounts');
+      if (accSheet) {
+        const rows = accSheet.getDataRange().getDisplayValues();
+        for (let i = 1; i < rows.length; i++) {
+          const name = String(rows[i][0] || '').trim();
+          if (!name) continue;
+          accounts.push({
+            name: name,
+            label: String(rows[i][1] || name).trim(),
+            icon: String(rows[i][2] || '🗂️').trim(),
+            color: String(rows[i][3] || 'emerald').trim(),
+            budgetTHB: parseFloat(String(rows[i][4] || '25000').replace(/,/g, '')) || 25000,
+            budgetMYR: parseFloat(String(rows[i][5] || '3500').replace(/,/g, '')) || 3500
+          });
+        }
+      }
+
+      const currSheet = ss.getSheetByName('Currencies');
+      if (currSheet) {
+        const rows = currSheet.getDataRange().getDisplayValues();
+        for (let i = 1; i < rows.length; i++) {
+          const code = normalizeCurrency(rows[i][0], '');
+          if (!code) continue;
+          const built = BUILTIN_CURRENCIES[code] || { symbol: code, flag: '💱', rateToTHB: 1 };
+          const rateVal = parseFloat(String(rows[i][3] || '').replace(/,/g, ''));
+          currencies.push({
+            code: code,
+            symbol: String(rows[i][1] || built.symbol).trim(),
+            flag: String(rows[i][2] || built.flag).trim(),
+            rateToTHB: code === 'THB' ? 1 : ((!isNaN(rateVal) && rateVal > 0) ? rateVal : built.rateToTHB)
+          });
+        }
+      }
+
+      const cardSheet = ss.getSheetByName('CreditCards');
+      if (cardSheet) {
+        const rows = cardSheet.getDataRange().getDisplayValues();
+        for (let i = 1; i < rows.length; i++) {
+          const name = String(rows[i][0] || '').trim();
+          if (!name) continue;
+          creditCards.push({
+            name: name,
+            last4: String(rows[i][1] || '').replace(/\D/g, '').slice(-4),
+            bank: String(rows[i][2] || '').trim(),
+            billingDay: String(rows[i][3] || '').trim()
+          });
+        }
+      }
+
+      const paySheet = ss.getSheetByName('PaymentMethods');
+      if (paySheet) {
+        const rows = paySheet.getDataRange().getDisplayValues();
+        for (let i = 1; i < rows.length; i++) {
+          const name = String(rows[i][0] || '').trim();
+          if (!name) continue;
+          paymentMethods.push({
+            name: name,
+            label: String(rows[i][1] || name).trim(),
+            icon: String(rows[i][2] || '💰').trim()
+          });
+        }
+      }
+    }
+
+    meta = {
+      accounts: accounts.length ? accounts : [
+        { name: 'Personal', label: 'ส่วนตัว (Personal)', icon: '👤', color: 'slate', budgetTHB: 25000, budgetMYR: 3500 },
+        { name: 'Company', label: 'ส่วนกลาง (Company)', icon: '🏢', color: 'indigo', budgetTHB: 50000, budgetMYR: 6000 }
+      ],
+      currencies: currencies.length ? currencies : [
+        { code: 'THB', symbol: '฿', flag: '🇹🇭', rateToTHB: 1 },
+        { code: 'MYR', symbol: 'RM', flag: '🇲🇾', rateToTHB: cfg.MYR_TO_THB_RATE || 8.20 },
+        { code: 'USD', symbol: '$', flag: '🇺🇸', rateToTHB: 34.50 },
+        { code: 'SGD', symbol: 'S$', flag: '🇸🇬', rateToTHB: 26.00 },
+        { code: 'JPY', symbol: '¥', flag: '🇯🇵', rateToTHB: 0.23 }
+      ],
+      creditCards: creditCards.length ? creditCards : [
+        { name: 'UOB', last4: '', bank: 'UOB', billingDay: '' },
+        { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '' },
+        { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
+        { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
+      ],
+      paymentMethods: paymentMethods.length ? paymentMethods : [
+        { name: 'Cash', label: 'เงินสด (Cash)', icon: '💵' },
+        { name: 'Credit Card', label: 'บัตรเครดิต (Credit)', icon: '💳' },
+        { name: 'Transfer', label: 'โอน/QR', icon: '📱' },
+        { name: 'E-Wallet', label: 'E-Wallet', icon: '📲' }
+      ]
+    };
+
+    if (cache) {
+      try { cache.put('FIN_META_V1', JSON.stringify(meta), 300); } catch (e) {}
+    }
+  }
+
+  // Read Transactions ONCE from the already-opened Spreadsheet
+  const transactions = [];
+  if (ss) {
+    const txSheet = ss.getSheetByName('Transactions');
+    if (txSheet) {
+      const rows = txSheet.getDataRange().getDisplayValues();
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        const rawCurrency = String(row[19] || '').trim();
+        transactions.push({
+          id: String(row[0] || '').trim(),
+          date: String(row[1] || '').trim(),
+          time: String(row[2] || '').trim(),
+          type: String(row[3] || 'Expense').trim(),
+          amount: parseFloat(String(row[4]).replace(/,/g, '')) || parseFloat(String(row[15]).replace(/,/g, '')) || 0,
+          merchant: String(row[5] || row[10] || 'General').trim(),
+          branch: String(row[6] || '').trim(),
+          category: String(row[7] || 'Others').trim(),
+          wallet: String(row[8] || 'Cash').trim(),
+          paymentMethod: String(row[9] || 'Cash').trim(),
+          description: String(row[10] || '').trim(),
+          remark: String(row[11] || '').trim(),
+          subtotal: parseFloat(String(row[12]).replace(/,/g, '')) || 0,
+          discount: parseFloat(String(row[13]).replace(/,/g, '')) || 0,
+          vat: parseFloat(String(row[14]).replace(/,/g, '')) || 0,
+          total: parseFloat(String(row[15]).replace(/,/g, '')) || parseFloat(String(row[4]).replace(/,/g, '')) || 0,
+          attachmentUrl: String(row[16] || '').trim(),
+          source: String(row[17] || 'LINE').trim(),
+          createdAt: String(row[18] || '').trim(),
+          currency: rawCurrency ? normalizeCurrency(rawCurrency, 'THB') : 'THB',
+          currencyTagged: Boolean(rawCurrency),
+          account: String(row[20] || '').trim() || 'Personal',
+          claimStatus: normalizeClaimStatus(row[21]),
+          cardName: String(row[22] || '').trim()
+        });
+      }
+    }
+  }
+
+  return {
+    transactions: transactions.reverse(),
+    accounts: meta.accounts,
+    currencies: meta.currencies,
+    creditCards: meta.creditCards,
+    paymentMethods: meta.paymentMethods,
+    currencySettings: {
+      defaultCurrency: cfg.DEFAULT_CURRENCY,
+      defaultAccount: cfg.DEFAULT_ACCOUNT,
+      myrToThbRate: cfg.MYR_TO_THB_RATE
+    }
+  };
 }
 
 function getAccountsWeb() {
@@ -557,6 +750,7 @@ function addAccountWeb(name, label, icon) {
     accSheet.getRange(nextRow, 1, 1, 4).setNumberFormat('@');
     accSheet.getRange(nextRow, 1, 1, 6).setValues([[cleanName, cleanLabel, cleanIcon, 'emerald', 25000, 3500]]);
     SpreadsheetApp.flush();
+    clearMetadataCache();
     return { success: true, account: cleanName, accounts: getAccountsWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
