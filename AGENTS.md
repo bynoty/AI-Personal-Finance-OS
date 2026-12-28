@@ -39,9 +39,10 @@ This document provides full project context, architecture, invariants, and deplo
 2. **`Items`:** `TransactionID | ItemName | Qty | Price`
 3. **`Accounts`:** `Name | Emoji | Description | IsDefault` (defaults: `Personal`, `Company`)
 4. **`Currencies`:** `Code | Symbol | Flag | Name | RateToTHB` (defaults: `THB`, `MYR`)
-5. **`CreditCards`:** `CardName | Bank | Last4 | Note`
-6. **`PaymentMethods`:** `Name | Icon | Group` (`Cash` / `Credit` / `Transfer` / `Wallet`)
-7. **`Budgets`:** `Category | MonthlyLimit`
+5. **`CreditCards`:** `Name | Last4 | Bank | BillingDay | DueDay | CreditLimit | RemindDaysBefore`
+6. **`CardPayments`:** `CardName | BillingMonth | PaidAmount | PaidDate | Status | Note`
+7. **`PaymentMethods`:** `Name | Label | Icon`
+8. **`Budgets`:** `Category | MonthlyLimit`
 
 ---
 

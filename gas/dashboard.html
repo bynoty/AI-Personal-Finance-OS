@@ -83,6 +83,20 @@
       </div>
     </header>
 
+    <!-- Main SPA Page Navigation Tabs -->
+    <nav class="bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center gap-1.5 overflow-x-auto">
+      <button onclick="switchDashboardPage('overview')" id="navTab_overview" class="flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm transition active:scale-95 whitespace-nowrap">
+        <span>📊 ภาพรวม & รายการ</span>
+      </button>
+      <button onclick="switchDashboardPage('cards')" id="navTab_cards" class="flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition active:scale-95 whitespace-nowrap">
+        <span>💳 ติดตามบัตรเครดิต</span>
+        <span id="navCardsBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">0</span>
+      </button>
+    </nav>
+
+    <!-- ==================== PAGE 1: OVERVIEW ==================== -->
+    <div id="pageOverview" class="space-y-5">
+
     <!-- Multi-Account Switcher Bar (Personal / Company / Future Accounts + Pending Claims) -->
     <div class="bg-white p-3.5 md:p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-1.5" id="accountTabsContainer">
@@ -390,6 +404,104 @@
       </div>
 
     </div>
+
+    </div> <!-- End pageOverview -->
+
+    <!-- ==================== PAGE 2: CREDIT CARDS TRACKER ==================== -->
+    <div id="pageCreditCards" class="hidden space-y-5">
+
+      <!-- Credit Cards Top Control Bar -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold text-slate-700">🗓️ รอบบิลเดือน:</span>
+          <div class="inline-flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+            <button onclick="shiftCCMonth(-1)" class="px-2 py-1 rounded-lg hover:bg-white text-slate-600 font-bold text-xs transition" title="เดือนก่อนหน้า">◀</button>
+            <input type="month" id="ccMonthPicker" onchange="onCCMonthChange()" class="bg-transparent px-2 py-0.5 text-xs font-bold text-slate-800 outline-none">
+            <button onclick="shiftCCMonth(1)" class="px-2 py-1 rounded-lg hover:bg-white text-slate-600 font-bold text-xs transition" title="เดือนถัดไป">▶</button>
+          </div>
+          <button onclick="resetCCMonthToCurrent()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">เดือนปัจจุบัน</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <button onclick="openManageModal('cards')" class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold shadow-sm transition active:scale-95">
+            <span>+ เพิ่มบัตรเครดิต</span>
+          </button>
+
+          <button onclick="toggleLineReminder()" id="ccReminderToggleBtn" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold transition active:scale-95" title="เปิด/ปิด การแจ้งเตือนอัตโนมัติทาง LINE เวลา 09:00 น. ก่อนถึงวันครบกำหนดจ่าย">
+            <span id="ccReminderDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="ccReminderLabel">แจ้งเตือน LINE 09:00: ปิดอยู่</span>
+          </button>
+
+          <button onclick="sendTestLineReminder()" id="ccTestReminderBtn" class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold transition active:scale-95" title="ส่งสรุปยอดบัตรเครดิตเข้า LINE ทันที">
+            <span>🔔 ส่งสรุปเข้า LINE</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Credit Cards KPI Summary -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5 md:gap-4">
+        <div class="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">ยอดรูดรวมรอบบิลนี้</p>
+          <p id="ccTotalSpend" class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">฿0.00</p>
+          <span id="ccTotalSpendSub" class="text-[10px] text-slate-400">ทุกบัตรรวมกัน (เทียบเป็น THB)</span>
+        </div>
+
+        <div class="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">ยอดรอชำระ (Unpaid)</p>
+          <p id="ccTotalUnpaid" class="text-xl md:text-2xl font-extrabold text-rose-600 mt-1">฿0.00</p>
+          <span id="ccUnpaidCountSub" class="text-[10px] text-slate-400">0 บัตรที่ยังไม่ได้จ่าย</span>
+        </div>
+
+        <div class="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">ชำระแล้วเดือนนี้ (Paid)</p>
+          <p id="ccTotalPaid" class="text-xl md:text-2xl font-extrabold text-emerald-600 mt-1">฿0.00</p>
+          <span id="ccPaidCountSub" class="text-[10px] text-slate-400">0 บัตรที่ชำระแล้ว</span>
+        </div>
+
+        <div class="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200/80">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">ครบกำหนดถัดไป</p>
+          <p id="ccNextDueTitle" class="text-base md:text-lg font-extrabold text-violet-700 mt-1 truncate">-</p>
+          <span id="ccNextDueSub" class="text-[10px] text-slate-400">ตั้งวันครบกำหนดที่ปุ่ม ⚙️ ตั้งค่า</span>
+        </div>
+      </div>
+
+      <!-- Per-Card Visual Cards Grid -->
+      <div id="ccCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Rendered dynamically by renderCreditCardsPage() -->
+      </div>
+
+      <!-- Selected Card Transactions List -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900" id="ccTxSectionTitle">รายการรูดบัตรเครดิตในรอบบิล</h3>
+            <p class="text-[11px] text-slate-400" id="ccTxSectionSub">คลิกเลือกการ์ดบัตรด้านบนเพื่อดูรายการเฉพาะใบนั้น</p>
+          </div>
+          <div id="ccTxFilterPills" class="flex flex-wrap items-center gap-1.5">
+            <!-- Rendered dynamically -->
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[460px] overflow-y-auto custom-scrollbar">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 z-10 bg-slate-50/95 backdrop-blur border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <tr>
+                <th class="py-3 px-4">วันที่</th>
+                <th class="py-3 px-4">ร้านค้า / รายการ</th>
+                <th class="py-3 px-4">บัตรเครดิต</th>
+                <th class="py-3 px-4">หมวดหมู่</th>
+                <th class="py-3 px-4 text-right">จำนวนเงิน</th>
+                <th class="py-3 px-4 text-center">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="ccTxTableBody" class="divide-y divide-slate-100 text-xs">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div> <!-- End pageCreditCards -->
 
   </div>
 
@@ -719,7 +831,12 @@
               <input type="text" id="mgrCardName" required placeholder="ชื่อบัตร (เช่น UOB TMRW)" class="col-span-2 px-3 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-violet-500 outline-none">
               <input type="text" id="mgrCardLast4" maxlength="4" placeholder="4 ตัวท้าย (4061)" class="px-3 py-2 border border-slate-300 rounded-xl bg-white font-mono text-center focus:ring-2 focus:ring-violet-500 outline-none">
             </div>
-            <p class="text-[10px] text-slate-500">💡 ใส่เลข 4 ตัวท้ายเพื่อให้ AI จับชื่อบัตรอัตโนมัติเวลาสแกนสลิป (ไม่บังคับ)</p>
+            <div class="grid grid-cols-3 gap-2">
+              <input type="number" id="mgrCardBillDay" min="1" max="31" placeholder="วันตัดรอบ (1-31)" class="px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-center focus:ring-2 focus:ring-violet-500 outline-none">
+              <input type="number" id="mgrCardDueDay" min="1" max="31" placeholder="วันครบกำหนด (1-31)" class="px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-center focus:ring-2 focus:ring-violet-500 outline-none">
+              <input type="number" id="mgrCardLimit" min="0" step="1000" placeholder="วงเงิน ฿ (ถ้ามี)" class="px-2.5 py-2 border border-slate-300 rounded-xl bg-white font-mono text-center focus:ring-2 focus:ring-violet-500 outline-none">
+            </div>
+            <p class="text-[10px] text-slate-500">💡 ใส่เลข 4 ตัวท้ายเพื่อให้ AI จับชื่อบัตรอัตโนมัติ และใส่วันตัดรอบ/วันครบกำหนดเพื่อติดตามบิลรายเดือน</p>
             <button type="submit" id="mgrCardSubmitBtn" class="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold transition">เพิ่มบัตรเครดิต</button>
           </form>
           <div id="mgrCardsList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
@@ -765,6 +882,83 @@
     </div>
   </div>
 
+  <!-- Modal 7: Credit Card Billing Settings Modal -->
+  <div id="cardSettingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold" id="cardSettingsTitle">⚙️ ตั้งค่าบัตรเครดิต</h3>
+          <p class="text-[11px] text-slate-400">กำหนดวันตัดรอบ วันครบกำหนดชำระ วงเงิน และวันเตือน LINE</p>
+        </div>
+        <button onclick="closeCardSettingsModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form onsubmit="submitCardSettingsModal(event)" class="p-5 space-y-3.5 text-xs">
+        <input type="hidden" id="csCardName">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">ธนาคาร / ผู้ออกบัตร</label>
+            <input type="text" id="csBank" placeholder="เช่น KBank, UOB" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">เลข 4 ตัวท้าย (ให้ AI จับสลิป)</label>
+            <input type="text" id="csLast4" maxlength="4" placeholder="เช่น 4061" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">วันสรุปยอด / ตัดรอบ (1–31)</label>
+            <input type="number" id="csBillingDay" min="1" max="31" placeholder="เช่น 15" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">วันครบกำหนดชำระ (1–31)</label>
+            <input type="number" id="csDueDay" min="1" max="31" placeholder="เช่น 5" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">วงเงินบัตร (฿ — ไม่บังคับ)</label>
+            <input type="number" id="csCreditLimit" min="0" step="1000" placeholder="เช่น 100000" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">เตือน LINE ล่วงหน้า (วัน)</label>
+            <input type="number" id="csRemindDays" min="0" max="15" value="3" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+        </div>
+        <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeCardSettingsModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold hover:bg-slate-50">ยกเลิก</button>
+          <button type="submit" id="csSaveBtn" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold">บันทึกการตั้งค่า</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 8: Mark Credit Card Bill as Paid Modal -->
+  <div id="cardPayModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold" id="cardPayModalTitle">✅ บันทึกชำระบิลบัตรเครดิต</h3>
+        <button onclick="closeCardPayModal()" class="text-emerald-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form onsubmit="submitCardPayModal(event)" class="p-5 space-y-3 text-xs">
+        <input type="hidden" id="cpCardName">
+        <input type="hidden" id="cpBillingMonth">
+        <p id="cpSummaryText" class="text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200"></p>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">ยอดเงินที่ชำระจริง (฿)</label>
+          <input type="number" step="0.01" min="0" required id="cpPaidAmount" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">หมายเหตุ (ถ้ามี)</label>
+          <input type="text" id="cpNote" placeholder="เช่น โอนจาก KBank เต็มจำนวน" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+        </div>
+        <div class="flex justify-end space-x-2 pt-2">
+          <button type="button" onclick="closeCardPayModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold hover:bg-slate-50">ยกเลิก</button>
+          <button type="submit" id="cpSubmitBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">ยืนยันว่าจ่ายแล้ว</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 text-xs flex items-center space-x-2 transition-all duration-300">
     <span id="toastIcon">✅</span>
@@ -788,11 +982,19 @@
       { code: 'JPY', symbol: '¥', flag: '🇯🇵', rateToTHB: 0.23 }
     ];
     let creditCardsList = [
-      { name: 'UOB', last4: '', bank: 'UOB', billingDay: '' },
-      { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '' },
-      { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
-      { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
+      { name: 'UOB', last4: '', bank: 'UOB', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+      { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+      { name: 'SCB', last4: '', bank: 'SCB', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+      { name: 'KTC', last4: '', bank: 'KTC', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 }
     ];
+    let cardPaymentsList = [];
+    let reminderStatus = { enabled: false, hasLineUserId: false };
+    let activeDashboardPage = 'overview'; // 'overview' | 'cards'
+    let ccSelectedMonth = (function() {
+      const now = new Date();
+      return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    })();
+    let ccSelectedCard = 'ALL'; // 'ALL' | 'UNASSIGNED' | cardName
     let paymentMethodsList = [
       { name: 'Cash', label: 'เงินสด (Cash)', icon: '💵' },
       { name: 'Credit Card', label: 'บัตรเครดิต (Credit)', icon: '💳' },
@@ -813,6 +1015,8 @@
           if (Array.isArray(snap.currencies) && snap.currencies.length) currenciesList = snap.currencies;
           if (Array.isArray(snap.creditCards) && snap.creditCards.length) creditCardsList = snap.creditCards;
           if (Array.isArray(snap.paymentMethods) && snap.paymentMethods.length) paymentMethodsList = snap.paymentMethods;
+          if (Array.isArray(snap.cardPayments)) cardPaymentsList = snap.cardPayments;
+          if (snap.reminderStatus) reminderStatus = snap.reminderStatus;
           if (snap.currencySettings) currencySettings = snap.currencySettings;
           return true;
         }
@@ -829,6 +1033,8 @@
           currencies: currenciesList,
           creditCards: creditCardsList,
           paymentMethods: paymentMethodsList,
+          cardPayments: cardPaymentsList,
+          reminderStatus: reminderStatus,
           currencySettings: currencySettings
         }));
       } catch (e) {}
@@ -841,6 +1047,8 @@
       if (Array.isArray(data.currencies) && data.currencies.length) currenciesList = data.currencies;
       if (Array.isArray(data.creditCards) && data.creditCards.length) creditCardsList = data.creditCards;
       if (Array.isArray(data.paymentMethods) && data.paymentMethods.length) paymentMethodsList = data.paymentMethods;
+      if (Array.isArray(data.cardPayments)) cardPaymentsList = data.cardPayments;
+      if (data.reminderStatus) reminderStatus = data.reminderStatus;
       if (data.currencySettings) currencySettings = data.currencySettings;
       isInitialLoading = false;
       saveCacheSnapshot();
@@ -853,6 +1061,7 @@
       renderCreditCardTabs();
       updateCurrencyBarUI();
       renderTransactions();
+      renderCreditCardsPage();
     }
     let currentAccountFilter = 'ALL'; // 'ALL', 'Personal', 'Company', or custom account name
     let currentClaimFilter = 'ALL'; // 'ALL', 'Pending', 'Claimed', 'NONE'
@@ -1203,6 +1412,9 @@
       e.preventDefault();
       const name = document.getElementById('mgrCardName').value.trim();
       const last4 = document.getElementById('mgrCardLast4').value.trim();
+      const billDay = document.getElementById('mgrCardBillDay') ? document.getElementById('mgrCardBillDay').value.trim() : '';
+      const dueDay = document.getElementById('mgrCardDueDay') ? document.getElementById('mgrCardDueDay').value.trim() : '';
+      const limitVal = document.getElementById('mgrCardLimit') ? document.getElementById('mgrCardLimit').value.trim() : '';
       const btn = document.getElementById('mgrCardSubmitBtn');
       btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
       google.script.run
@@ -1212,12 +1424,16 @@
             creditCardsList = resp.creditCards || creditCardsList;
             document.getElementById('mgrCardName').value = '';
             document.getElementById('mgrCardLast4').value = '';
-            populateCreditCardSelects(); renderCreditCardTabs(); renderManageLists();
+            if (document.getElementById('mgrCardBillDay')) document.getElementById('mgrCardBillDay').value = '';
+            if (document.getElementById('mgrCardDueDay')) document.getElementById('mgrCardDueDay').value = '';
+            if (document.getElementById('mgrCardLimit')) document.getElementById('mgrCardLimit').value = '';
+            saveCacheSnapshot();
+            populateCreditCardSelects(); renderCreditCardTabs(); renderManageLists(); renderCreditCardsPage();
             showToast('เพิ่มบัตร "' + resp.card + '" แล้ว!', '💳');
           } else { alert((resp && resp.error) || 'ไม่สามารถเพิ่มบัตรได้'); }
         })
         .withFailureHandler(function(err) { btn.disabled = false; btn.innerText = 'เพิ่มบัตรเครดิต'; alert(err.message || err); })
-        .addCreditCardWeb(name, last4, name);
+        .addCreditCardWeb(name, last4, name, billDay, dueDay, limitVal, 3);
     }
 
     function deleteCardItem(name) {
@@ -2801,6 +3017,593 @@
       showToast('ส่งออกไฟล์ CSV (' + exportData.length + ' รายการ) เรียบร้อยแล้ว', '📥');
     }
 
+    // ==================== SPA NAVIGATION & CREDIT CARDS PAGE ====================
+    function switchDashboardPage(page) {
+      activeDashboardPage = page === 'cards' ? 'cards' : 'overview';
+      const pOver = document.getElementById('pageOverview');
+      const pCards = document.getElementById('pageCreditCards');
+      const tOver = document.getElementById('navTab_overview');
+      const tCards = document.getElementById('navTab_cards');
+      if (!pOver || !pCards) return;
+
+      if (activeDashboardPage === 'cards') {
+        pOver.classList.add('hidden');
+        pCards.classList.remove('hidden');
+        tOver.className = 'flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition active:scale-95 whitespace-nowrap';
+        tCards.className = 'flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm transition active:scale-95 whitespace-nowrap';
+        renderCreditCardsPage();
+      } else {
+        pCards.classList.add('hidden');
+        pOver.classList.remove('hidden');
+        tOver.className = 'flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm transition active:scale-95 whitespace-nowrap';
+        tCards.className = 'flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition active:scale-95 whitespace-nowrap';
+      }
+    }
+
+    function computeClientCardCycle(ymStr, billingDay, dueDay) {
+      const parts = String(ymStr || '').split('-');
+      const year = parseInt(parts[0], 10) || new Date().getFullYear();
+      const month = parseInt(parts[1], 10) || (new Date().getMonth() + 1);
+      function clampDay(y, m, d) {
+        const maxD = new Date(y, m, 0).getDate();
+        return Math.min(Math.max(1, d), maxD);
+      }
+      function fmt(y, m, d) {
+        return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      }
+      const bDay = parseInt(billingDay, 10);
+      const dDay = parseInt(dueDay, 10);
+      let startStr = '';
+      let endStr = '';
+
+      if (!isNaN(bDay) && bDay >= 1 && bDay <= 31) {
+        let prevY = year, prevM = month - 1;
+        if (prevM < 1) { prevM = 12; prevY--; }
+        const prevCut = clampDay(prevY, prevM, bDay);
+        const startObj = new Date(prevY, prevM - 1, prevCut + 1);
+        startStr = fmt(startObj.getFullYear(), startObj.getMonth() + 1, startObj.getDate());
+        endStr = fmt(year, month, clampDay(year, month, bDay));
+      } else {
+        startStr = fmt(year, month, 1);
+        endStr = fmt(year, month, new Date(year, month, 0).getDate());
+      }
+
+      let dueDateStr = '';
+      if (!isNaN(dDay) && dDay >= 1 && dDay <= 31) {
+        let dueY = year, dueM = month;
+        if (!isNaN(bDay) && bDay >= 1 && dDay <= bDay) {
+          dueM += 1;
+          if (dueM > 12) { dueM = 1; dueY += 1; }
+        }
+        dueDateStr = fmt(dueY, dueM, clampDay(dueY, dueM, dDay));
+      }
+      return { startStr: startStr, endStr: endStr, dueDateStr: dueDateStr };
+    }
+
+    function formatShortThaiDate(isoStr) {
+      if (!isoStr) return '-';
+      const p = isoStr.split('-');
+      if (p.length !== 3) return isoStr;
+      const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      const mIdx = parseInt(p[1], 10) - 1;
+      return parseInt(p[2], 10) + ' ' + (months[mIdx] || p[1]);
+    }
+
+    function shiftCCMonth(delta) {
+      const p = ccSelectedMonth.split('-');
+      let y = parseInt(p[0], 10) || new Date().getFullYear();
+      let m = (parseInt(p[1], 10) || 1) + delta;
+      if (m < 1) { m = 12; y--; }
+      if (m > 12) { m = 1; y++; }
+      ccSelectedMonth = y + '-' + String(m).padStart(2, '0');
+      renderCreditCardsPage();
+    }
+
+    function onCCMonthChange() {
+      const val = document.getElementById('ccMonthPicker').value;
+      if (/^\d{4}-\d{2}$/.test(val)) {
+        ccSelectedMonth = val;
+        renderCreditCardsPage();
+      }
+    }
+
+    function resetCCMonthToCurrent() {
+      const now = new Date();
+      ccSelectedMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      renderCreditCardsPage();
+    }
+
+    function selectCCCardFilter(cardName) {
+      ccSelectedCard = cardName;
+      renderCreditCardsPage();
+    }
+
+    function updateCCReminderUI() {
+      const btn = document.getElementById('ccReminderToggleBtn');
+      const dot = document.getElementById('ccReminderDot');
+      const lbl = document.getElementById('ccReminderLabel');
+      if (!btn || !dot || !lbl) return;
+      if (reminderStatus && reminderStatus.enabled) {
+        btn.className = 'inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-sm transition active:scale-95';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-200 animate-pulse';
+        lbl.innerText = 'แจ้งเตือน LINE 09:00: เปิดอยู่';
+      } else {
+        btn.className = 'inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold transition active:scale-95';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        lbl.innerText = 'แจ้งเตือน LINE 09:00: ปิดอยู่';
+      }
+    }
+
+    function toggleLineReminder() {
+      const nextState = !(reminderStatus && reminderStatus.enabled);
+      const lbl = document.getElementById('ccReminderLabel');
+      if (lbl) lbl.innerText = 'กำลังบันทึก...';
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.reminderStatus) reminderStatus = resp.reminderStatus;
+          saveCacheSnapshot();
+          updateCCReminderUI();
+          if (resp && resp.success) {
+            showToast(nextState ? 'เปิดแจ้งเตือน LINE อัตโนมัติเวลา 09:00 น. แล้ว!' : 'ปิดแจ้งเตือน LINE อัตโนมัติแล้ว', '🔔');
+          } else {
+            alert((resp && resp.error) || 'ไม่สามารถตั้งค่า Trigger ได้');
+          }
+        })
+        .withFailureHandler(function(err) {
+          updateCCReminderUI();
+          alert('ตั้งค่าไม่สำเร็จ: ' + (err.message || err));
+        })
+        .toggleCreditCardReminderTriggerWeb(nextState);
+    }
+
+    function sendTestLineReminder() {
+      const btn = document.getElementById('ccTestReminderBtn');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳ กำลังส่ง...</span>'; }
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (btn) { btn.disabled = false; btn.innerHTML = '<span>🔔 ส่งสรุปเข้า LINE</span>'; }
+          if (resp && resp.success) {
+            showToast('ส่งสรุปบัตรเครดิตเข้า LINE เรียบร้อยแล้ว!', '📩');
+          } else {
+            alert((resp && resp.error) || 'ส่งไม่สำเร็จ (กรุณาส่งข้อความเข้า LINE Bot อย่างน้อย 1 ครั้งก่อน)');
+          }
+        })
+        .withFailureHandler(function(err) {
+          if (btn) { btn.disabled = false; btn.innerHTML = '<span>🔔 ส่งสรุปเข้า LINE</span>'; }
+          alert('ส่งไม่สำเร็จ: ' + (err.message || err));
+        })
+        .testCreditCardReminderWeb();
+    }
+
+    function renderCreditCardsPage() {
+      const picker = document.getElementById('ccMonthPicker');
+      if (picker && picker.value !== ccSelectedMonth) picker.value = ccSelectedMonth;
+      updateCCReminderUI();
+
+      const today = new Date();
+      const todayMs = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+
+      let totalSpendAll = 0;
+      let totalUnpaidAll = 0;
+      let totalPaidAll = 0;
+      let unpaidCount = 0;
+      let paidCount = 0;
+      let nextDueCard = null;
+      let urgentBadgeCount = 0;
+
+      const cardStats = creditCardsList.map(function(card) {
+        const cycle = computeClientCardCycle(ccSelectedMonth, card.billingDay, card.dueDay);
+        const payment = cardPaymentsList.find(function(p) {
+          return String(p.cardName || '').toLowerCase() === card.name.toLowerCase() &&
+            p.billingMonth === ccSelectedMonth && p.status === 'Paid';
+        });
+        const isPaid = Boolean(payment);
+
+        let spendTHB = 0;
+        const foreignTotals = {};
+        const cardTxs = [];
+        transactions.forEach(function(t) {
+          if (t.type === 'Income') return;
+          if (String(t.cardName || '').trim().toLowerCase() !== card.name.toLowerCase()) return;
+          const d = String(t.date || '').substring(0, 10);
+          if (d >= cycle.startStr && d <= cycle.endStr) {
+            const curr = getTxCurrency(t);
+            const amt = parseFloat(t.amount) || parseFloat(t.total) || 0;
+            const thbVal = amt * getRate(curr);
+            spendTHB += thbVal;
+            if (curr !== 'THB') {
+              foreignTotals[curr] = (foreignTotals[curr] || 0) + amt;
+            }
+            cardTxs.push(t);
+          }
+        });
+
+        let diffDays = null;
+        if (cycle.dueDateStr) {
+          const dp = cycle.dueDateStr.split('-');
+          const dueMs = new Date(parseInt(dp[0], 10), parseInt(dp[1], 10) - 1, parseInt(dp[2], 10)).getTime();
+          diffDays = Math.round((dueMs - todayMs) / 86400000);
+        }
+
+        totalSpendAll += spendTHB;
+        if (isPaid) {
+          paidCount++;
+          totalPaidAll += (payment.paidAmount > 0 ? payment.paidAmount : spendTHB);
+        } else if (spendTHB > 0) {
+          unpaidCount++;
+          totalUnpaidAll += spendTHB;
+        }
+
+        if (!isPaid && diffDays !== null && diffDays <= (card.remindDaysBefore || 3) && spendTHB > 0) {
+          urgentBadgeCount++;
+        }
+
+        if (!isPaid && diffDays !== null && diffDays >= -7) {
+          if (!nextDueCard || diffDays < nextDueCard.diffDays) {
+            nextDueCard = { card: card, cycle: cycle, diffDays: diffDays, spendTHB: spendTHB };
+          }
+        }
+
+        return {
+          card: card,
+          cycle: cycle,
+          isPaid: isPaid,
+          payment: payment,
+          spendTHB: spendTHB,
+          foreignTotals: foreignTotals,
+          txs: cardTxs,
+          diffDays: diffDays
+        };
+      });
+
+      // Update Top Nav Badge
+      const navBadge = document.getElementById('navCardsBadge');
+      if (navBadge) {
+        if (urgentBadgeCount > 0) {
+          navBadge.classList.remove('hidden');
+          navBadge.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white';
+          navBadge.innerText = urgentBadgeCount + ' ใกล้ครบกำหนด';
+        } else if (unpaidCount > 0) {
+          navBadge.classList.remove('hidden');
+          navBadge.className = 'px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800';
+          navBadge.innerText = unpaidCount + ' รอจ่าย';
+        } else {
+          navBadge.classList.add('hidden');
+        }
+      }
+
+      // Update KPI Cards
+      const elTotalSpend = document.getElementById('ccTotalSpend');
+      if (elTotalSpend) elTotalSpend.innerText = '฿' + formatNumber(totalSpendAll);
+      const elUnpaid = document.getElementById('ccTotalUnpaid');
+      if (elUnpaid) elUnpaid.innerText = '฿' + formatNumber(totalUnpaidAll);
+      const elUnpaidSub = document.getElementById('ccUnpaidCountSub');
+      if (elUnpaidSub) elUnpaidSub.innerText = unpaidCount + ' บัตรที่มียอดรอจ่าย';
+      const elPaid = document.getElementById('ccTotalPaid');
+      if (elPaid) elPaid.innerText = '฿' + formatNumber(totalPaidAll);
+      const elPaidSub = document.getElementById('ccPaidCountSub');
+      if (elPaidSub) elPaidSub.innerText = paidCount + ' บัตรที่ชำระแล้วในเดือนนี้';
+
+      const elNextTitle = document.getElementById('ccNextDueTitle');
+      const elNextSub = document.getElementById('ccNextDueSub');
+      if (elNextTitle && elNextSub) {
+        if (nextDueCard) {
+          elNextTitle.innerText = '💳 ' + nextDueCard.card.name;
+          const d = nextDueCard.diffDays;
+          const dLabel = d < 0 ? ('⚠️ เลยกำหนด ' + Math.abs(d) + ' วัน') : (d === 0 ? '🚨 ครบกำหนดวันนี้!' : ('อีก ' + d + ' วัน (' + formatShortThaiDate(nextDueCard.cycle.dueDateStr) + ')'));
+          elNextSub.innerText = dLabel + ' • ฿' + formatNumber(nextDueCard.spendTHB);
+        } else {
+          elNextTitle.innerText = 'ไม่มีบิลใกล้ครบกำหนด';
+          elNextSub.innerText = 'ตั้งวันครบกำหนดที่ปุ่ม ⚙️ ตั้งค่าบนการ์ด';
+        }
+      }
+
+      // Render Per-Card Grid
+      const grid = document.getElementById('ccCardsGrid');
+      if (grid) {
+        const cardGradients = [
+          'from-slate-900 via-slate-800 to-indigo-950',
+          'from-emerald-900 via-teal-900 to-slate-900',
+          'from-violet-950 via-purple-900 to-slate-900',
+          'from-blue-950 via-slate-900 to-cyan-950',
+          'from-rose-950 via-slate-900 to-amber-950'
+        ];
+        grid.innerHTML = cardStats.map(function(st, idx) {
+          const c = st.card;
+          const isSelected = ccSelectedCard.toLowerCase() === c.name.toLowerCase();
+          const grad = cardGradients[idx % cardGradients.length];
+          const limitNum = parseFloat(c.creditLimit) || 0;
+          const limitPct = limitNum > 0 ? Math.min(100, Math.round((st.spendTHB / limitNum) * 100)) : 0;
+
+          let dueBadgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/10 text-slate-300">ยังไม่ตั้งวันครบกำหนด</span>';
+          if (st.isPaid) {
+            dueBadgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/25 text-emerald-200 border border-emerald-400/30">✅ จ่ายแล้ว (' + formatShortThaiDate(st.payment.paidDate) + ')</span>';
+          } else if (st.diffDays !== null) {
+            if (st.diffDays < 0) {
+              dueBadgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">⚠️ เลยกำหนด ' + Math.abs(st.diffDays) + ' วัน</span>';
+            } else if (st.diffDays === 0) {
+              dueBadgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white animate-pulse">🚨 ครบกำหนดวันนี้!</span>';
+            } else if (st.diffDays <= (c.remindDaysBefore || 3)) {
+              dueBadgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950">⏳ ครบกำหนด ' + formatShortThaiDate(st.cycle.dueDateStr) + ' (อีก ' + st.diffDays + ' วัน)</span>';
+            } else {
+              dueBadgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/15 text-slate-200">📅 ครบกำหนด ' + formatShortThaiDate(st.cycle.dueDateStr) + ' (อีก ' + st.diffDays + ' วัน)</span>';
+            }
+          }
+
+          const foreignStr = Object.keys(st.foreignTotals).map(function(code) {
+            return formatMoney(st.foreignTotals[code], code);
+          }).join(' + ');
+
+          const cycleText = c.billingDay
+            ? ('รอบบิล: ' + formatShortThaiDate(st.cycle.startStr) + ' – ' + formatShortThaiDate(st.cycle.endStr) + ' (ตัดรอบวันที่ ' + c.billingDay + ')')
+            : ('รอบเดือน: ' + formatShortThaiDate(st.cycle.startStr) + ' – ' + formatShortThaiDate(st.cycle.endStr));
+
+          const limitHtml = limitNum > 0
+            ? '<div class="space-y-1 pt-1">' +
+                '<div class="flex justify-between text-[10px] text-slate-300">' +
+                  '<span>ใช้ไป ' + limitPct + '%</span>' +
+                  '<span>วงเงิน ฿' + formatNumber(limitNum) + '</span>' +
+                '</div>' +
+                '<div class="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">' +
+                  '<div class="h-full rounded-full ' + (limitPct >= 85 ? 'bg-rose-400' : (limitPct >= 60 ? 'bg-amber-400' : 'bg-emerald-400')) + '" style="width:' + limitPct + '%"></div>' +
+                '</div>' +
+              '</div>'
+            : '';
+
+          const actionBtnHtml = st.isPaid
+            ? '<button onclick="event.stopPropagation(); unmarkCardPaid(\'' + escapeHtml(c.name) + '\')" class="flex-1 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30 text-[11px] font-bold transition">✅ จ่ายแล้ว (ยกเลิก)</button>'
+            : '<button onclick="event.stopPropagation(); openCardPayModal(\'' + escapeHtml(c.name) + '\', ' + st.spendTHB.toFixed(2) + ')" class="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold shadow-sm transition">💳 บันทึกว่าจ่ายแล้ว</button>';
+
+          return '<div onclick="selectCCCardFilter(\'' + escapeHtml(c.name) + '\')" class="cursor-pointer rounded-2xl p-4 md:p-5 text-white bg-gradient-to-br ' + grad + ' shadow-lg border-2 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3 ' + (isSelected ? 'border-emerald-400 ring-2 ring-emerald-400/30' : 'border-slate-700/60') + '">' +
+            '<div class="flex items-start justify-between gap-2">' +
+              '<div>' +
+                '<div class="flex items-center space-x-2">' +
+                  '<span class="text-base font-extrabold tracking-tight">💳 ' + escapeHtml(c.name) + '</span>' +
+                  (c.last4 ? '<span class="text-[11px] font-mono text-slate-300 bg-white/10 px-1.5 py-0.5 rounded-md">•••• ' + escapeHtml(c.last4) + '</span>' : '') +
+                '</div>' +
+                '<p class="text-[10px] text-slate-300 mt-0.5">' + escapeHtml(cycleText) + '</p>' +
+              '</div>' +
+              '<button onclick="event.stopPropagation(); openCardSettingsModal(\'' + escapeHtml(c.name) + '\')" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xs transition" title="ตั้งค่าวันตัดรอบ / วันครบกำหนด / วงเงิน">⚙️</button>' +
+            '</div>' +
+            '<div class="space-y-1.5">' +
+              '<div class="flex flex-wrap items-center gap-1.5">' + dueBadgeHtml + '<span class="text-[10px] text-slate-300">' + st.txs.length + ' รายการ</span></div>' +
+              '<div>' +
+                '<p class="text-2xl font-black font-mono tracking-tight">฿' + formatNumber(st.spendTHB) + '</p>' +
+                (foreignStr ? '<p class="text-[10px] text-amber-300 font-mono">รวมยอดต่างประเทศ: ' + escapeHtml(foreignStr) + '</p>' : '') +
+              '</div>' +
+              limitHtml +
+            '</div>' +
+            '<div class="flex items-center gap-2 pt-2 border-t border-white/10">' +
+              actionBtnHtml +
+              '<button onclick="event.stopPropagation(); selectCCCardFilter(\'' + escapeHtml(c.name) + '\')" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold transition">' + (isSelected ? 'กำลังดูอยู่' : 'ดูรายการ') + '</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      // Find unassigned Credit Card transactions in the selected calendar month
+      const monthCycle = computeClientCardCycle(ccSelectedMonth, '', '');
+      const unassignedTxs = transactions.filter(function(t) {
+        if (t.type === 'Income') return false;
+        const pm = String(t.paymentMethod || t.wallet || '').toLowerCase();
+        const isCredit = pm.indexOf('credit') !== -1 || pm.indexOf('บัตร') !== -1;
+        if (!isCredit || String(t.cardName || '').trim()) return false;
+        const d = String(t.date || '').substring(0, 10);
+        return d >= monthCycle.startStr && d <= monthCycle.endStr;
+      });
+
+      // Render filter pills for Transactions section
+      const pillsEl = document.getElementById('ccTxFilterPills');
+      if (pillsEl) {
+        let pHtml = '<button onclick="selectCCCardFilter(\'ALL\')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ' + (ccSelectedCard === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200') + '">ทุกบัตร</button>';
+        cardStats.forEach(function(st) {
+          const active = ccSelectedCard.toLowerCase() === st.card.name.toLowerCase();
+          pHtml += '<button onclick="selectCCCardFilter(\'' + escapeHtml(st.card.name) + '\')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ' + (active ? 'bg-violet-700 text-white' : 'bg-violet-50 text-violet-700 hover:bg-violet-100') + '">💳 ' + escapeHtml(st.card.name) + ' (' + st.txs.length + ')</button>';
+        });
+        if (unassignedTxs.length > 0) {
+          const activeU = ccSelectedCard === 'UNASSIGNED';
+          pHtml += '<button onclick="selectCCCardFilter(\'UNASSIGNED\')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ' + (activeU ? 'bg-amber-600 text-white' : 'bg-amber-100 text-amber-900 hover:bg-amber-200') + '">⚠️ ยังไม่ระบุบัตร (' + unassignedTxs.length + ')</button>';
+        }
+        pillsEl.innerHTML = pHtml;
+      }
+
+      // Collect displayed transactions
+      let shownTxs = [];
+      const titleEl = document.getElementById('ccTxSectionTitle');
+      const subEl = document.getElementById('ccTxSectionSub');
+      if (ccSelectedCard === 'UNASSIGNED') {
+        shownTxs = unassignedTxs;
+        if (titleEl) titleEl.innerText = '⚠️ รายการบัตรเครดิตที่ยังไม่ระบุชื่อบัตร (' + shownTxs.length + ' รายการ)';
+        if (subEl) subEl.innerText = 'เลือกชื่อบัตรจากช่อง dropdown ด้านล่างเพื่อผูกเข้ากับบัตรเครดิตทันที';
+      } else if (ccSelectedCard === 'ALL') {
+        cardStats.forEach(function(st) { shownTxs = shownTxs.concat(st.txs); });
+        shownTxs = shownTxs.concat(unassignedTxs);
+        if (titleEl) titleEl.innerText = 'รายการรูดบัตรเครดิตทั้งหมดในรอบบิล ' + ccSelectedMonth + ' (' + shownTxs.length + ' รายการ)';
+        if (subEl) subEl.innerText = 'รวมรายการจากทุกบัตรเครดิตตามรอบตัดยอดของแต่ละใบ';
+      } else {
+        const foundSt = cardStats.find(function(st) { return st.card.name.toLowerCase() === ccSelectedCard.toLowerCase(); });
+        shownTxs = foundSt ? foundSt.txs : [];
+        if (titleEl) titleEl.innerText = '💳 รายการบัตร ' + ccSelectedCard + ' (' + shownTxs.length + ' รายการ)';
+        if (subEl && foundSt) subEl.innerText = 'ช่วงรอบบิล: ' + foundSt.cycle.startStr + ' ถึง ' + foundSt.cycle.endStr + ' | ยอดรวม ฿' + formatNumber(foundSt.spendTHB);
+      }
+
+      shownTxs.sort(function(a, b) {
+        return String(b.date + ' ' + b.time).localeCompare(String(a.date + ' ' + a.time));
+      });
+
+      const tbody = document.getElementById('ccTxTableBody');
+      if (tbody) {
+        if (shownTxs.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="py-10 text-center text-slate-400">ยังไม่มีรายการรูดบัตรเครดิตในรอบบิลนี้ครับ</td></tr>';
+        } else {
+          tbody.innerHTML = shownTxs.map(function(t) {
+            const curr = getTxCurrency(t);
+            const amt = parseFloat(t.amount) || parseFloat(t.total) || 0;
+            const thbVal = amt * getRate(curr);
+            const cardOpts = '<option value="">-- เลือกบัตร --</option>' + creditCardsList.map(function(c) {
+              const sel = String(t.cardName || '').toLowerCase() === c.name.toLowerCase() ? ' selected' : '';
+              return '<option value="' + escapeHtml(c.name) + '"' + sel + '>💳 ' + escapeHtml(c.name) + '</option>';
+            }).join('');
+
+            return '<tr class="hover:bg-slate-50/80 transition">' +
+              '<td class="py-3 px-4 font-mono text-slate-500 whitespace-nowrap">' + escapeHtml(t.date || '') + ' <span class="text-[10px] text-slate-400">' + escapeHtml(t.time || '') + '</span></td>' +
+              '<td class="py-3 px-4 font-bold text-slate-800">' + escapeHtml(t.merchant || 'General') + (t.remark ? '<div class="text-[10px] font-normal text-slate-400">' + escapeHtml(t.remark) + '</div>' : '') + '</td>' +
+              '<td class="py-3 px-4">' +
+                '<select onchange="quickAssignCardFromCCPage(\'' + escapeHtml(t.id) + '\', this.value)" class="px-2 py-1 rounded-lg border text-[11px] font-bold ' + (t.cardName ? 'border-violet-200 bg-violet-50 text-violet-800' : 'border-amber-300 bg-amber-50 text-amber-800') + '">' + cardOpts + '</select>' +
+              '</td>' +
+              '<td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">' + escapeHtml(t.category || 'Others') + '</span></td>' +
+              '<td class="py-3 px-4 text-right font-mono font-bold text-rose-600 whitespace-nowrap">' +
+                '-' + formatMoney(amt, curr) +
+                (curr !== 'THB' ? '<div class="text-[10px] text-slate-400 font-normal">≈ ฿' + formatNumber(thbVal) + '</div>' : '') +
+              '</td>' +
+              '<td class="py-3 px-4 text-center">' +
+                '<button onclick="openEditModal(\'' + escapeHtml(t.id) + '\')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold transition">✏️ แก้ไข</button>' +
+              '</td>' +
+            '</tr>';
+          }).join('');
+        }
+      }
+    }
+
+    function quickAssignCardFromCCPage(txId, cardName) {
+      const item = transactions.find(function(t) { return t.id === txId; });
+      if (item) {
+        item.cardName = cardName;
+        if (cardName) { item.paymentMethod = 'Credit Card'; item.wallet = 'Credit Card'; }
+        saveCacheSnapshot();
+        renderCreditCardsPage();
+        renderTransactions();
+      }
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            showToast(cardName ? ('ผูกกับบัตร ' + cardName + ' แล้ว') : 'ยกเลิกการผูกบัตรแล้ว', '💳');
+          } else {
+            alert((resp && resp.error) || 'อัปเดตบัตรไม่สำเร็จ');
+            refreshData(true, false);
+          }
+        })
+        .withFailureHandler(function(err) {
+          alert('อัปเดตบัตรไม่สำเร็จ: ' + (err.message || err));
+          refreshData(true, false);
+        })
+        .updateTransactionCardWeb(txId, cardName);
+    }
+
+    function openCardSettingsModal(cardName) {
+      const card = creditCardsList.find(function(c) { return c.name.toLowerCase() === String(cardName || '').toLowerCase(); });
+      if (!card) return;
+      document.getElementById('cardSettingsTitle').innerText = '⚙️ ตั้งค่าบัตร: ' + card.name;
+      document.getElementById('csCardName').value = card.name;
+      document.getElementById('csBank').value = card.bank || '';
+      document.getElementById('csLast4').value = card.last4 || '';
+      document.getElementById('csBillingDay').value = card.billingDay || '';
+      document.getElementById('csDueDay').value = card.dueDay || '';
+      document.getElementById('csCreditLimit').value = card.creditLimit > 0 ? card.creditLimit : '';
+      document.getElementById('csRemindDays').value = (card.remindDaysBefore !== undefined && card.remindDaysBefore !== '') ? card.remindDaysBefore : 3;
+      document.getElementById('cardSettingsModal').classList.remove('hidden');
+    }
+
+    function closeCardSettingsModal() {
+      document.getElementById('cardSettingsModal').classList.add('hidden');
+    }
+
+    function submitCardSettingsModal(e) {
+      e.preventDefault();
+      const cardName = document.getElementById('csCardName').value;
+      const updates = {
+        bank: document.getElementById('csBank').value.trim(),
+        last4: document.getElementById('csLast4').value.trim(),
+        billingDay: document.getElementById('csBillingDay').value.trim(),
+        dueDay: document.getElementById('csDueDay').value.trim(),
+        creditLimit: document.getElementById('csCreditLimit').value.trim() || 0,
+        remindDaysBefore: document.getElementById('csRemindDays').value.trim() || 3
+      };
+      const btn = document.getElementById('csSaveBtn');
+      btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          btn.disabled = false; btn.innerText = 'บันทึกการตั้งค่า';
+          if (resp && resp.success) {
+            creditCardsList = resp.creditCards || creditCardsList;
+            saveCacheSnapshot();
+            populateCreditCardSelects();
+            renderCreditCardTabs();
+            renderCreditCardsPage();
+            closeCardSettingsModal();
+            showToast('บันทึกการตั้งค่าบัตร "' + cardName + '" เรียบร้อย!', '💳');
+          } else {
+            alert((resp && resp.error) || 'บันทึกไม่สำเร็จ');
+          }
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false; btn.innerText = 'บันทึกการตั้งค่า';
+          alert('บันทึกไม่สำเร็จ: ' + (err.message || err));
+        })
+        .updateCreditCardWeb(cardName, updates);
+    }
+
+    function openCardPayModal(cardName, defaultAmount) {
+      document.getElementById('cardPayModalTitle').innerText = '✅ บันทึกชำระบิล: ' + cardName;
+      document.getElementById('cpCardName').value = cardName;
+      document.getElementById('cpBillingMonth').value = ccSelectedMonth;
+      document.getElementById('cpSummaryText').innerText = 'รอบบิลเดือน ' + ccSelectedMonth + ' • บัตร ' + cardName;
+      document.getElementById('cpPaidAmount').value = Number(defaultAmount || 0).toFixed(2);
+      document.getElementById('cpNote').value = '';
+      document.getElementById('cardPayModal').classList.remove('hidden');
+    }
+
+    function closeCardPayModal() {
+      document.getElementById('cardPayModal').classList.add('hidden');
+    }
+
+    function submitCardPayModal(e) {
+      e.preventDefault();
+      const cardName = document.getElementById('cpCardName').value;
+      const month = document.getElementById('cpBillingMonth').value;
+      const amt = parseFloat(document.getElementById('cpPaidAmount').value) || 0;
+      const note = document.getElementById('cpNote').value.trim();
+      const btn = document.getElementById('cpSubmitBtn');
+      btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
+
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          btn.disabled = false; btn.innerText = 'ยืนยันว่าจ่ายแล้ว';
+          if (resp && resp.success) {
+            cardPaymentsList = resp.cardPayments || cardPaymentsList;
+            saveCacheSnapshot();
+            closeCardPayModal();
+            renderCreditCardsPage();
+            showToast('บันทึกชำระบิล ' + cardName + ' รอบ ' + month + ' แล้ว!', '✅');
+          } else {
+            alert((resp && resp.error) || 'บันทึกไม่สำเร็จ');
+          }
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false; btn.innerText = 'ยืนยันว่าจ่ายแล้ว';
+          alert('บันทึกไม่สำเร็จ: ' + (err.message || err));
+        })
+        .markCardBillPaidWeb(cardName, month, amt, note);
+    }
+
+    function unmarkCardPaid(cardName) {
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          if (resp && resp.success) {
+            cardPaymentsList = resp.cardPayments || cardPaymentsList;
+            saveCacheSnapshot();
+            renderCreditCardsPage();
+            showToast('ยกเลิกสถานะจ่ายแล้วของบัตร ' + cardName, '↩️');
+          } else {
+            alert((resp && resp.error) || 'ยกเลิกไม่สำเร็จ');
+          }
+        })
+        .withFailureHandler(function(err) {
+          alert('ยกเลิกไม่สำเร็จ: ' + (err.message || err));
+        })
+        .unmarkCardBillPaidWeb(cardName, ccSelectedMonth);
+    }
+
     // Initial render: Instant Shell from localStorage + background live sync from Google Sheet
     document.addEventListener('DOMContentLoaded', function() {
       const hasCache = loadCacheSnapshot();
@@ -2817,9 +3620,11 @@
       if (hasCache) {
         isInitialLoading = false;
         renderTransactions();
+        renderCreditCardsPage();
       } else {
         document.getElementById('desktopTableBody').innerHTML = '<tr><td colspan="11" class="py-10 text-center text-slate-400 font-semibold">⏳ กำลังโหลดข้อมูลจาก Google Sheet...</td></tr>';
         document.getElementById('mobileCardList').innerHTML = '<div class="py-10 text-center text-slate-400 text-xs font-semibold">⏳ กำลังโหลดข้อมูลจาก Google Sheet...</div>';
+        renderCreditCardsPage();
       }
 
       initSortableLists();

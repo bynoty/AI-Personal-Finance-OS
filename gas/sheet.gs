@@ -59,11 +59,27 @@ function ensureSheetsStructure(ss) {
   let cardSheet = ss.getSheetByName('CreditCards');
   if (!cardSheet) {
     cardSheet = ss.insertSheet('CreditCards');
-    cardSheet.appendRow(['Name', 'Last4', 'Bank', 'BillingDay']);
-    cardSheet.appendRow(['UOB', '', 'UOB', '']);
-    cardSheet.appendRow(['KBank', '', 'Kasikornbank', '']);
-    cardSheet.appendRow(['SCB', '', 'SCB', '']);
-    cardSheet.appendRow(['KTC', '', 'KTC', '']);
+    cardSheet.appendRow(['Name', 'Last4', 'Bank', 'BillingDay', 'DueDay', 'CreditLimit', 'RemindDaysBefore']);
+    cardSheet.appendRow(['UOB', '', 'UOB', '', '', 0, 3]);
+    cardSheet.appendRow(['KBank', '', 'Kasikornbank', '', '', 0, 3]);
+    cardSheet.appendRow(['SCB', '', 'SCB', '', '', 0, 3]);
+    cardSheet.appendRow(['KTC', '', 'KTC', '', '', 0, 3]);
+  } else {
+    if (!String(cardSheet.getRange(1, 5).getValue() || '').trim()) {
+      cardSheet.getRange(1, 5).setValue('DueDay');
+    }
+    if (!String(cardSheet.getRange(1, 6).getValue() || '').trim()) {
+      cardSheet.getRange(1, 6).setValue('CreditLimit');
+    }
+    if (!String(cardSheet.getRange(1, 7).getValue() || '').trim()) {
+      cardSheet.getRange(1, 7).setValue('RemindDaysBefore');
+    }
+  }
+
+  let cardPaySheet = ss.getSheetByName('CardPayments');
+  if (!cardPaySheet) {
+    cardPaySheet = ss.insertSheet('CardPayments');
+    cardPaySheet.appendRow(['CardName', 'BillingMonth', 'PaidAmount', 'PaidDate', 'Status', 'Note']);
   }
 
   let paySheet = ss.getSheetByName('PaymentMethods');
@@ -205,12 +221,17 @@ function updateCurrencyRateWeb(code, rateToTHB) {
   }
 }
 
+function parseCardDayField(val) {
+  const n = parseInt(String(val || '').replace(/\D/g, ''), 10);
+  return (!isNaN(n) && n >= 1 && n <= 31) ? String(n) : '';
+}
+
 function getCreditCardsWeb() {
   const fallback = [
-    { name: 'UOB', last4: '', bank: 'UOB', billingDay: '' },
-    { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '' },
-    { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
-    { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
+    { name: 'UOB', last4: '', bank: 'UOB', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+    { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+    { name: 'SCB', last4: '', bank: 'SCB', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+    { name: 'KTC', last4: '', bank: 'KTC', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 }
   ];
   try {
     const cfg = getConfig();
@@ -230,11 +251,16 @@ function getCreditCardsWeb() {
     for (let i = 1; i < rows.length; i++) {
       const name = String(rows[i][0] || '').trim();
       if (!name) continue;
+      const limitVal = parseFloat(String(rows[i][5] || '0').replace(/,/g, ''));
+      const remindVal = parseInt(String(rows[i][6] || '3').replace(/\D/g, ''), 10);
       list.push({
         name: name,
         last4: String(rows[i][1] || '').replace(/\D/g, '').slice(-4),
         bank: String(rows[i][2] || '').trim(),
-        billingDay: String(rows[i][3] || '').trim()
+        billingDay: parseCardDayField(rows[i][3]),
+        dueDay: parseCardDayField(rows[i][4]),
+        creditLimit: (!isNaN(limitVal) && limitVal > 0) ? limitVal : 0,
+        remindDaysBefore: (!isNaN(remindVal) && remindVal >= 0 && remindVal <= 15) ? remindVal : 3
       });
     }
     return list.length > 0 ? list : fallback;
@@ -244,7 +270,7 @@ function getCreditCardsWeb() {
   }
 }
 
-function addCreditCardWeb(name, last4, bank) {
+function addCreditCardWeb(name, last4, bank, billingDay, dueDay, creditLimit, remindDaysBefore) {
   try {
     const cleanName = String(name || '').trim().substring(0, 30);
     if (!cleanName) return { success: false, error: 'กรุณาระบุชื่อบัตรเครดิต' };
@@ -265,13 +291,169 @@ function addCreditCardWeb(name, last4, bank) {
 
     const cleanLast4 = String(last4 || '').replace(/\D/g, '').slice(-4);
     const cleanBank = String(bank || cleanName).trim();
+    const cleanBill = parseCardDayField(billingDay);
+    const cleanDue = parseCardDayField(dueDay);
+    const limitNum = parseFloat(String(creditLimit || '0').replace(/,/g, ''));
+    const cleanLimit = (!isNaN(limitNum) && limitNum > 0) ? limitNum : 0;
+    const remNum = parseInt(String(remindDaysBefore === undefined || remindDaysBefore === '' ? '3' : remindDaysBefore), 10);
+    const cleanRemind = (!isNaN(remNum) && remNum >= 0 && remNum <= 15) ? remNum : 3;
+
     const cardSheet = ss.getSheetByName('CreditCards');
     const nextRow = cardSheet.getLastRow() + 1;
-    cardSheet.getRange(nextRow, 1, 1, 4).setNumberFormat('@');
-    cardSheet.getRange(nextRow, 1, 1, 4).setValues([[cleanName, cleanLast4, cleanBank, '']]);
+    cardSheet.getRange(nextRow, 1, 1, 5).setNumberFormat('@');
+    cardSheet.getRange(nextRow, 1, 1, 7).setValues([[cleanName, cleanLast4, cleanBank, cleanBill, cleanDue, cleanLimit, cleanRemind]]);
     SpreadsheetApp.flush();
     clearMetadataCache();
     return { success: true, card: cleanName, creditCards: getCreditCardsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function updateCreditCardWeb(name, updates) {
+  try {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return { success: false, error: 'ไม่พบชื่อบัตรเครดิต' };
+    const u = updates || {};
+
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const cardSheet = ss.getSheetByName('CreditCards');
+    const rows = cardSheet.getDataRange().getDisplayValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === cleanName.toLowerCase()) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+    if (rowIndex === -1) return { success: false, error: 'ไม่พบบัตร "' + cleanName + '" ในระบบ' };
+
+    const cur = rows[rowIndex - 1];
+    const finalName = String(cur[0] || cleanName).trim();
+    const finalLast4 = u.last4 !== undefined ? String(u.last4 || '').replace(/\D/g, '').slice(-4) : String(cur[1] || '').replace(/\D/g, '').slice(-4);
+    const finalBank = u.bank !== undefined ? String(u.bank || '').trim() : String(cur[2] || '').trim();
+    const finalBill = u.billingDay !== undefined ? parseCardDayField(u.billingDay) : parseCardDayField(cur[3]);
+    const finalDue = u.dueDay !== undefined ? parseCardDayField(u.dueDay) : parseCardDayField(cur[4]);
+    const limitNum = u.creditLimit !== undefined ? parseFloat(String(u.creditLimit || '0').replace(/,/g, '')) : parseFloat(String(cur[5] || '0').replace(/,/g, ''));
+    const finalLimit = (!isNaN(limitNum) && limitNum > 0) ? limitNum : 0;
+    const remNum = u.remindDaysBefore !== undefined ? parseInt(String(u.remindDaysBefore), 10) : parseInt(String(cur[6] || '3'), 10);
+    const finalRemind = (!isNaN(remNum) && remNum >= 0 && remNum <= 15) ? remNum : 3;
+
+    cardSheet.getRange(rowIndex, 1, 1, 5).setNumberFormat('@');
+    cardSheet.getRange(rowIndex, 1, 1, 7).setValues([[finalName, finalLast4, finalBank, finalBill, finalDue, finalLimit, finalRemind]]);
+    SpreadsheetApp.flush();
+    clearMetadataCache();
+    return { success: true, creditCards: getCreditCardsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function getCardPaymentsWeb() {
+  try {
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) return [];
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('CardPayments');
+    if (!sheet) return [];
+
+    const rows = sheet.getDataRange().getDisplayValues();
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const cardName = String(rows[i][0] || '').trim();
+      const billingMonth = String(rows[i][1] || '').trim();
+      if (!cardName || !billingMonth) continue;
+      list.push({
+        cardName: cardName,
+        billingMonth: billingMonth,
+        paidAmount: parseFloat(String(rows[i][2] || '0').replace(/,/g, '')) || 0,
+        paidDate: String(rows[i][3] || '').trim(),
+        status: String(rows[i][4] || 'Paid').trim(),
+        note: String(rows[i][5] || '').trim()
+      });
+    }
+    return list;
+  } catch (err) {
+    Logger.log('getCardPaymentsWeb error: ' + err.toString());
+    return [];
+  }
+}
+
+function markCardBillPaidWeb(cardName, billingMonth, paidAmount, note) {
+  try {
+    const cleanCard = String(cardName || '').trim();
+    const cleanMonth = String(billingMonth || '').trim();
+    if (!cleanCard || !/^\d{4}-\d{2}$/.test(cleanMonth)) {
+      return { success: false, error: 'ข้อมูลชื่อบัตรหรือรอบเดือนไม่ถูกต้อง' };
+    }
+    const amt = parseFloat(String(paidAmount || '0').replace(/,/g, '')) || 0;
+    const paidDate = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+    const cleanNote = String(note || '').trim();
+
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('CardPayments');
+    const rows = sheet.getDataRange().getDisplayValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === cleanCard.toLowerCase() &&
+          String(rows[i][1] || '').trim() === cleanMonth) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+
+    if (rowIndex === -1) {
+      rowIndex = sheet.getLastRow() + 1;
+    }
+    sheet.getRange(rowIndex, 1, 1, 2).setNumberFormat('@');
+    sheet.getRange(rowIndex, 4, 1, 3).setNumberFormat('@');
+    sheet.getRange(rowIndex, 1, 1, 6).setValues([[cleanCard, cleanMonth, amt, paidDate, 'Paid', cleanNote]]);
+    SpreadsheetApp.flush();
+    return { success: true, cardPayments: getCardPaymentsWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+function unmarkCardBillPaidWeb(cardName, billingMonth) {
+  try {
+    const cleanCard = String(cardName || '').trim();
+    const cleanMonth = String(billingMonth || '').trim();
+    if (!cleanCard || !cleanMonth) return { success: false, error: 'ข้อมูลไม่ครบถ้วน' };
+
+    const cfg = getConfig();
+    let ss = null;
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+    if (!ss && cfg.SPREADSHEET_ID) ss = SpreadsheetApp.openById(cfg.SPREADSHEET_ID);
+    if (!ss) throw new Error('Spreadsheet not found');
+
+    ensureSheetsStructure(ss);
+    const sheet = ss.getSheetByName('CardPayments');
+    const rows = sheet.getDataRange().getDisplayValues();
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === cleanCard.toLowerCase() &&
+          String(rows[i][1] || '').trim() === cleanMonth) {
+        sheet.deleteRow(i + 1);
+      }
+    }
+    SpreadsheetApp.flush();
+    return { success: true, cardPayments: getCardPaymentsWeb() };
   } catch (err) {
     return { success: false, error: err.message || err.toString() };
   }
@@ -577,11 +759,16 @@ function getDashboardBootstrapData(forceRefresh) {
         for (let i = 1; i < rows.length; i++) {
           const name = String(rows[i][0] || '').trim();
           if (!name) continue;
+          const limitVal = parseFloat(String(rows[i][5] || '0').replace(/,/g, ''));
+          const remindVal = parseInt(String(rows[i][6] || '3').replace(/\D/g, ''), 10);
           creditCards.push({
             name: name,
             last4: String(rows[i][1] || '').replace(/\D/g, '').slice(-4),
             bank: String(rows[i][2] || '').trim(),
-            billingDay: String(rows[i][3] || '').trim()
+            billingDay: parseCardDayField(rows[i][3]),
+            dueDay: parseCardDayField(rows[i][4]),
+            creditLimit: (!isNaN(limitVal) && limitVal > 0) ? limitVal : 0,
+            remindDaysBefore: (!isNaN(remindVal) && remindVal >= 0 && remindVal <= 15) ? remindVal : 3
           });
         }
       }
@@ -614,10 +801,10 @@ function getDashboardBootstrapData(forceRefresh) {
         { code: 'JPY', symbol: '¥', flag: '🇯🇵', rateToTHB: 0.23 }
       ],
       creditCards: creditCards.length ? creditCards : [
-        { name: 'UOB', last4: '', bank: 'UOB', billingDay: '' },
-        { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '' },
-        { name: 'SCB', last4: '', bank: 'SCB', billingDay: '' },
-        { name: 'KTC', last4: '', bank: 'KTC', billingDay: '' }
+        { name: 'UOB', last4: '', bank: 'UOB', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+        { name: 'KBank', last4: '', bank: 'Kasikornbank', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+        { name: 'SCB', last4: '', bank: 'SCB', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 },
+        { name: 'KTC', last4: '', bank: 'KTC', billingDay: '', dueDay: '', creditLimit: 0, remindDaysBefore: 3 }
       ],
       paymentMethods: paymentMethods.length ? paymentMethods : [
         { name: 'Cash', label: 'เงินสด (Cash)', icon: '💵' },
@@ -671,12 +858,40 @@ function getDashboardBootstrapData(forceRefresh) {
     }
   }
 
+  // Read CardPayments in the same pass
+  const cardPayments = [];
+  if (ss) {
+    const cpSheet = ss.getSheetByName('CardPayments');
+    if (cpSheet) {
+      const cpRows = cpSheet.getDataRange().getDisplayValues();
+      for (let i = 1; i < cpRows.length; i++) {
+        const cardName = String(cpRows[i][0] || '').trim();
+        const billingMonth = String(cpRows[i][1] || '').trim();
+        if (!cardName || !billingMonth) continue;
+        cardPayments.push({
+          cardName: cardName,
+          billingMonth: billingMonth,
+          paidAmount: parseFloat(String(cpRows[i][2] || '0').replace(/,/g, '')) || 0,
+          paidDate: String(cpRows[i][3] || '').trim(),
+          status: String(cpRows[i][4] || 'Paid').trim(),
+          note: String(cpRows[i][5] || '').trim()
+        });
+      }
+    }
+  }
+
+  const reminderStatus = (typeof getCreditCardReminderStatusWeb === 'function')
+    ? getCreditCardReminderStatusWeb()
+    : { enabled: false, hasLineUserId: false };
+
   return {
     transactions: transactions.reverse(),
     accounts: meta.accounts,
     currencies: meta.currencies,
     creditCards: meta.creditCards,
     paymentMethods: meta.paymentMethods,
+    cardPayments: cardPayments,
+    reminderStatus: reminderStatus,
     currencySettings: {
       defaultCurrency: cfg.DEFAULT_CURRENCY,
       defaultAccount: cfg.DEFAULT_ACCOUNT,

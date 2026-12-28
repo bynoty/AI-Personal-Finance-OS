@@ -6,6 +6,16 @@ function handleLineEvent(event) {
   const replyToken = event.replyToken;
   const config = getConfig();
 
+  // Remember latest LINE userId automatically for scheduled Credit Card Due-Date reminders
+  try {
+    if (event && event.source && event.source.userId) {
+      const props = PropertiesService.getScriptProperties();
+      if (props.getProperty('LINE_USER_ID') !== event.source.userId) {
+        props.setProperty('LINE_USER_ID', event.source.userId);
+      }
+    }
+  } catch (uidErr) {}
+
   if (event.type === 'message') {
     const msgType = event.message.type;
 
@@ -412,4 +422,243 @@ function validateLineSignature(body, signature) {
   const hmac = Utilities.computeHmacSha256Signature(body, config.LINE_CHANNEL_SECRET);
   const calculated = Utilities.base64Encode(hmac);
   return calculated === signature;
+}
+
+/**
+ * Push proactive LINE message (used for Credit Card Due-Date Reminders)
+ */
+function pushLineMessage(userId, content) {
+  const config = getConfig();
+  if (!config.LINE_CHANNEL_ACCESS_TOKEN || !userId) {
+    return { success: false, error: 'Missing LINE_CHANNEL_ACCESS_TOKEN or LINE_USER_ID' };
+  }
+
+  const url = 'https://api.line.me/v2/bot/message/push';
+  let messages = [];
+  if (typeof content === 'string') {
+    messages = [{ type: 'text', text: content }];
+  } else if (Array.isArray(content)) {
+    messages = content;
+  } else if (typeof content === 'object') {
+    messages = [content];
+  }
+
+  if (messages.length > 0 && typeof buildQuickReplyBar === 'function') {
+    try {
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg && !lastMsg.quickReply) {
+        lastMsg.quickReply = buildQuickReplyBar(config);
+      }
+    } catch (e) {}
+  }
+
+  try {
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'Authorization': 'Bearer ' + config.LINE_CHANNEL_ACCESS_TOKEN },
+      payload: JSON.stringify({ to: userId, messages: messages }),
+      muteHttpExceptions: true
+    });
+    const code = resp.getResponseCode();
+    if (code >= 400) {
+      Logger.log('pushLineMessage error ' + code + ': ' + resp.getContentText());
+      return { success: false, error: 'LINE API HTTP ' + code };
+    }
+    return { success: true };
+  } catch (err) {
+    Logger.log('pushLineMessage exception: ' + err.toString());
+    return { success: false, error: err.message || err.toString() };
+  }
+}
+
+/**
+ * Compute billing cycle window [startDate, endDate] and dueDate for a card and YYYY-MM month
+ */
+function computeCardCycleDates(year, month1To12, billingDay, dueDay) {
+  function clampDay(y, m, d) {
+    const maxD = new Date(y, m, 0).getDate();
+    return Math.min(Math.max(1, d), maxD);
+  }
+  function fmt(y, m, d) {
+    return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+
+  const bDay = parseInt(billingDay, 10);
+  const dDay = parseInt(dueDay, 10);
+  let startStr = '';
+  let endStr = '';
+
+  if (!isNaN(bDay) && bDay >= 1 && bDay <= 31) {
+    let prevY = year;
+    let prevM = month1To12 - 1;
+    if (prevM < 1) { prevM = 12; prevY--; }
+    const prevCut = clampDay(prevY, prevM, bDay);
+    const startDateObj = new Date(prevY, prevM - 1, prevCut + 1);
+    startStr = fmt(startDateObj.getFullYear(), startDateObj.getMonth() + 1, startDateObj.getDate());
+    endStr = fmt(year, month1To12, clampDay(year, month1To12, bDay));
+  } else {
+    startStr = fmt(year, month1To12, 1);
+    endStr = fmt(year, month1To12, new Date(year, month1To12, 0).getDate());
+  }
+
+  let dueDateStr = '';
+  if (!isNaN(dDay) && dDay >= 1 && dDay <= 31) {
+    let dueY = year;
+    let dueM = month1To12;
+    if (!isNaN(bDay) && bDay >= 1 && dDay <= bDay) {
+      dueM += 1;
+      if (dueM > 12) { dueM = 1; dueY += 1; }
+    }
+    dueDateStr = fmt(dueY, dueM, clampDay(dueY, dueM, dDay));
+  }
+
+  return { startStr: startStr, endStr: endStr, dueDateStr: dueDateStr };
+}
+
+function getCreditCardReminderStatusWeb() {
+  let enabled = false;
+  let hasLineUserId = false;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    hasLineUserId = Boolean(String(props.getProperty('LINE_USER_ID') || '').trim());
+  } catch (e) {}
+  try {
+    const triggers = ScriptApp.getProjectTriggers();
+    for (let i = 0; i < triggers.length; i++) {
+      if (triggers[i].getHandlerFunction() === 'checkAndSendCreditCardReminders') {
+        enabled = true;
+        break;
+      }
+    }
+  } catch (e) {}
+  return { enabled: enabled, hasLineUserId: hasLineUserId };
+}
+
+function toggleCreditCardReminderTriggerWeb(enable) {
+  try {
+    const triggers = ScriptApp.getProjectTriggers();
+    for (let i = 0; i < triggers.length; i++) {
+      if (triggers[i].getHandlerFunction() === 'checkAndSendCreditCardReminders') {
+        ScriptApp.deleteTrigger(triggers[i]);
+      }
+    }
+    if (enable) {
+      ScriptApp.newTrigger('checkAndSendCreditCardReminders')
+        .timeBased()
+        .everyDays(1)
+        .atHour(9)
+        .create();
+    }
+    return { success: true, reminderStatus: getCreditCardReminderStatusWeb() };
+  } catch (err) {
+    return { success: false, error: err.message || err.toString(), reminderStatus: getCreditCardReminderStatusWeb() };
+  }
+}
+
+/**
+ * Daily scheduled check (09:00 AM) or manual test to send Credit Card due-date reminders via LINE
+ */
+function checkAndSendCreditCardReminders(forceSendSummary) {
+  const props = PropertiesService.getScriptProperties();
+  const userId = String(props.getProperty('LINE_USER_ID') || '').trim();
+  if (!userId) {
+    return { success: false, error: 'ยังไม่พบ LINE User ID — กรุณาส่งข้อความอะไรก็ได้เข้า LINE Bot 1 ครั้งก่อนเพื่อให้ระบบจำบัญชีของคุณครับ' };
+  }
+
+  const bootstrap = getDashboardBootstrapData(true);
+  const cards = bootstrap.creditCards || [];
+  const txs = bootstrap.transactions || [];
+  const currencies = bootstrap.currencies || [];
+  const payments = bootstrap.cardPayments || [];
+
+  const rateMap = { THB: 1 };
+  currencies.forEach(function(c) { rateMap[c.code] = c.rateToTHB || 1; });
+
+  const todayStr = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  const todayParts = todayStr.split('-');
+  const curY = parseInt(todayParts[0], 10);
+  const curM = parseInt(todayParts[1], 10);
+  const todayMs = new Date(curY, curM - 1, parseInt(todayParts[2], 10)).getTime();
+
+  // Check both current month and previous month cycles (in case previous statement's due date falls in current month)
+  let prevY = curY;
+  let prevM = curM - 1;
+  if (prevM < 1) { prevM = 12; prevY--; }
+  const candidateMonths = [
+    { y: prevY, m: prevM, ym: prevY + '-' + String(prevM).padStart(2, '0') },
+    { y: curY, m: curM, ym: curY + '-' + String(curM).padStart(2, '0') }
+  ];
+
+  const alerts = [];
+  const summaryLines = [];
+
+  cards.forEach(function(card) {
+    if (!card.dueDay) return;
+    const remindDays = (card.remindDaysBefore !== undefined && card.remindDaysBefore !== '') ? parseInt(card.remindDaysBefore, 10) : 3;
+
+    candidateMonths.forEach(function(cm) {
+      const cycle = computeCardCycleDates(cm.y, cm.m, card.billingDay, card.dueDay);
+      if (!cycle.dueDateStr) return;
+
+      const isPaid = payments.some(function(p) {
+        return p.cardName.toLowerCase() === card.name.toLowerCase() && p.billingMonth === cm.ym && p.status === 'Paid';
+      });
+      if (isPaid) return;
+
+      const dp = cycle.dueDateStr.split('-');
+      const dueMs = new Date(parseInt(dp[0], 10), parseInt(dp[1], 10) - 1, parseInt(dp[2], 10)).getTime();
+      const diffDays = Math.round((dueMs - todayMs) / 86400000);
+
+      // Sum spend in THB for this card in this cycle
+      let totalTHB = 0;
+      let txCount = 0;
+      txs.forEach(function(t) {
+        if (t.type === 'Income') return;
+        if (String(t.cardName || '').trim().toLowerCase() !== card.name.toLowerCase()) return;
+        const d = String(t.date || '').substring(0, 10);
+        if (d >= cycle.startStr && d <= cycle.endStr) {
+          const rate = rateMap[t.currency] || 1;
+          totalTHB += (Number(t.amount) || 0) * rate;
+          txCount++;
+        }
+      });
+
+      const statusText = diffDays < 0
+        ? ('⚠️ เลยกำหนด ' + Math.abs(diffDays) + ' วัน')
+        : (diffDays === 0 ? '🚨 ครบกำหนดวันนี้!' : ('⏳ อีก ' + diffDays + ' วัน'));
+
+      if (diffDays <= remindDays && diffDays >= -7 && (totalTHB > 0 || forceSendSummary)) {
+        alerts.push(
+          '• 💳 ' + card.name + (card.last4 ? ' (••' + card.last4 + ')' : '') + '\n' +
+          '  รอบ ' + cm.ym + ' | ครบกำหนด ' + cycle.dueDateStr + ' (' + statusText + ')\n' +
+          '  ยอดรูด: ฿' + totalTHB.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (' + txCount + ' รายการ)'
+        );
+      } else if (forceSendSummary && cm.ym === (curY + '-' + String(curM).padStart(2, '0'))) {
+        summaryLines.push(
+          '• 💳 ' + card.name + (card.last4 ? ' (••' + card.last4 + ')' : '') + ' — ครบกำหนด ' + cycle.dueDateStr + ' (' + statusText + ') | ยอด: ฿' + totalTHB.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        );
+      }
+    });
+  });
+
+  if (alerts.length === 0 && !forceSendSummary) {
+    return { success: true, sent: false, message: 'ไม่มีบัตรใกล้ครบกำหนดชำระในวันนี้' };
+  }
+
+  let msg = '';
+  if (alerts.length > 0) {
+    msg = '🔔 แจ้งเตือนครบกำหนดชำระบัตรเครดิต\n\n' + alerts.join('\n\n') + '\n\n💡 เข้า Live Dashboard แท็บ "💳 บัตรเครดิต" เพื่อดูรายละเอียดและกดบันทึกว่าจ่ายแล้วครับ';
+  } else {
+    msg = '💳 สรุปสถานะบัตรเครดิต (ทดสอบแจ้งเตือน)\n\n' +
+      (summaryLines.length ? summaryLines.join('\n') : 'ยังไม่มีบัตรที่ตั้งวันครบกำหนดชำระ (Due Day) หรือจ่ายครบหมดแล้วครับ ✅') +
+      '\n\n💡 ตั้งวันตัดรอบ/วันครบกำหนดได้ที่แท็บ "💳 บัตรเครดิต" ใน Live Dashboard ครับ';
+  }
+
+  const pushRes = pushLineMessage(userId, msg);
+  return { success: pushRes.success, sent: pushRes.success, error: pushRes.error };
+}
+
+function testCreditCardReminderWeb() {
+  return checkAndSendCreditCardReminders(true);
 }
