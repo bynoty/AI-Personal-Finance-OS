@@ -560,6 +560,10 @@ function toggleCreditCardReminderTriggerWeb(enable) {
  * Daily scheduled check (09:00 AM) or manual test to send Credit Card due-date reminders via LINE
  */
 function checkAndSendCreditCardReminders(forceSendSummary) {
+  // GAS Time-driven triggers pass an event object (truthy!) as the first argument.
+  // Only treat as manual test summary when explicitly passed boolean `true`.
+  const isManualForce = (forceSendSummary === true);
+
   const props = PropertiesService.getScriptProperties();
   const userId = String(props.getProperty('LINE_USER_ID') || '').trim();
   if (!userId) {
@@ -628,13 +632,13 @@ function checkAndSendCreditCardReminders(forceSendSummary) {
         ? ('⚠️ เลยกำหนด ' + Math.abs(diffDays) + ' วัน')
         : (diffDays === 0 ? '🚨 ครบกำหนดวันนี้!' : ('⏳ อีก ' + diffDays + ' วัน'));
 
-      if (diffDays <= remindDays && diffDays >= -7 && (totalTHB > 0 || forceSendSummary)) {
+      if (diffDays <= remindDays && diffDays >= -7 && (totalTHB > 0 || isManualForce)) {
         alerts.push(
           '• 💳 ' + card.name + (card.last4 ? ' (••' + card.last4 + ')' : '') + '\n' +
           '  รอบ ' + cm.ym + ' | ครบกำหนด ' + cycle.dueDateStr + ' (' + statusText + ')\n' +
           '  ยอดรูด: ฿' + totalTHB.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (' + txCount + ' รายการ)'
         );
-      } else if (forceSendSummary && cm.ym === (curY + '-' + String(curM).padStart(2, '0'))) {
+      } else if (isManualForce && cm.ym === (curY + '-' + String(curM).padStart(2, '0'))) {
         summaryLines.push(
           '• 💳 ' + card.name + (card.last4 ? ' (••' + card.last4 + ')' : '') + ' — ครบกำหนด ' + cycle.dueDateStr + ' (' + statusText + ') | ยอด: ฿' + totalTHB.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         );
@@ -642,7 +646,7 @@ function checkAndSendCreditCardReminders(forceSendSummary) {
     });
   });
 
-  if (alerts.length === 0 && !forceSendSummary) {
+  if (alerts.length === 0 && !isManualForce) {
     return { success: true, sent: false, message: 'ไม่มีบัตรใกล้ครบกำหนดชำระในวันนี้' };
   }
 
