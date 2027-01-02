@@ -1109,16 +1109,23 @@ function isDuplicateReceipt(merchant, date, time, total) {
   const rows = txSheet.getDataRange().getDisplayValues();
   if (rows.length <= 1) return false;
 
+  const targetMerchant = String(merchant || '').trim().toLowerCase();
+  const targetDate = String(date || '').trim();
+  const targetTime = normalizeTimeString(time);
+  const targetTotal = parseFloat(total);
+
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     const rowMerchant = String(row[5]).trim().toLowerCase();
     const rowDate = String(row[1]).trim();
+    const rowTime = normalizeTimeString(row[2]);
     const rowTotal = parseFloat(String(row[15]).replace(/,/g, '')) || parseFloat(String(row[4]).replace(/,/g, '')) || 0;
 
     if (
-      rowMerchant === String(merchant).trim().toLowerCase() &&
-      rowDate === String(date).trim() &&
-      Math.abs(rowTotal - parseFloat(total)) < 0.01
+      rowMerchant === targetMerchant &&
+      rowDate === targetDate &&
+      Math.abs(rowTotal - targetTotal) < 0.01 &&
+      rowTime === targetTime
     ) {
       return true;
     }

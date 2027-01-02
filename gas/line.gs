@@ -32,7 +32,15 @@ function handleLineEvent(event) {
       if (receiptData && receiptData.total) {
         const isDup = isDuplicateReceipt(receiptData.merchant, receiptData.date, receiptData.time, receiptData.total);
         if (isDup) {
-          replyLineMessage(replyToken, '⚠️ ตรวจพบใบเสร็จซ้ำ! รายการนี้ถูกบันทึกไปแล้ว: ' + receiptData.merchant + ' (' + formatMoneyAmount(receiptData.total, receiptData.currency) + ')');
+          const dupMeta = [receiptData.date, receiptData.time].filter(Boolean).join(' ');
+          replyLineMessage(
+            replyToken,
+            '⚠️ ตรวจพบใบเสร็จซ้ำ! รายการนี้ถูกบันทึกไปแล้ว: ' +
+              receiptData.merchant +
+              ' (' + formatMoneyAmount(receiptData.total, receiptData.currency) +
+              (dupMeta ? ' • ' + dupMeta : '') +
+              ')'
+          );
           return;
         }
 
